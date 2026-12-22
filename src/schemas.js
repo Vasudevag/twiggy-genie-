@@ -60,6 +60,10 @@ export const changeInput = guardSchema.extend({
   action: z.enum(['add', 'set', 'remove', 'swap', 'clear']).default('add'),
   dish_id: z.string().trim().min(1).max(30).optional(),
   replace_dish_id: z.string().trim().min(1).max(30).optional(),
+  items: z.array(z.object({
+    dish_id: z.string().trim().min(1).max(30),
+    quantity: z.number().int().min(1).max(50).default(1),
+  })).min(1).max(8).optional().describe('Add multiple dishes in one atomic cart update. Use only with the add action.'),
   restaurant_id: z.string().trim().min(1).max(30).optional(),
   quantity: z.number().int().min(0).max(50).optional(),
   expected_revision: z.number().int().nonnegative().optional().describe('Prevent editing a cart that changed during this turn.'),

@@ -132,7 +132,21 @@ export function createCommerce(store, { now = Date.now, confirmationTtl = 180000
       const id = args.dish_id?.toUpperCase();
       const oldId = args.replace_dish_id?.toUpperCase();
       const quantity = args.quantity ?? 1;
-      if (args.action === 'clear') {
+      if (args.items) {
+        if (args.action !== 'add' || id || args.quantity !== undefined || oldId) {
+          throw new AppError('INVALID_CART_UPDATE', 'Choose either a batch of items or one cart edit.');
+        }
+        for (const item of args.items) {
+          const dishId = item.dish_id.toUpperCase();
+          const dish = dishById.get(dishId);
+          if (!dish || (args.restaurant_id && dish.restaurant_id !== args.restaurant_id.toUpperCase())) {
+            throw new AppError('DISH_NOT_FOUND', 'Dish not found at the selected restaurant.', 404);
+          }
+          const updatedQuantity = (rows.get(dishId) ?? 0) + item.quantity;
+          if (updatedQuantity > 50) throw new AppError('INVALID_QUANTITY', 'Choose a quantity between 1 and 50.');
+          rows.set(dishId, updatedQuantity);
+        }
+      } else if (args.action === 'clear') {
         rows.clear();
       } else if (args.action === 'remove' || (args.action === 'set' && quantity === 0)) {
         if (!rows.delete(id)) throw new AppError('CART_ITEM_NOT_FOUND', 'That item is not in your cart.', 404);

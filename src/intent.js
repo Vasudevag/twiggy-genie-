@@ -43,16 +43,25 @@ export function parseRequest(text) {
   const restaurantPhrase = text.match(/\bfrom\s+(.+?)(?=,|[.!?]$|\s+(?:under|within|whatever|please|with|without|no\s|for\s|that\s)|$)/i);
   const name = restaurantPhrase?.[1]?.trim();
   const foodText = normalizeText(restaurantPhrase ? text.replace(restaurantPhrase[0], ' ') : text);
-  const query = matchDish(foodText);
+  const orderText = foodText.split(/\band (?:no|without|avoid)\b/)[0];
+  const query = matchDish(orderText);
   const bound = folded.match(/(?:\bunder|\bbelow|\bless than|\bup to|\bbudget(?:\s+(?:is|of))?|\bmax(?:imum)?|\bat most|\bwithin)\s*[:=]?\s*(?:₹|rs\.?|inr)?\s*(\d{1,6})(?!\d)(?!\s*(?:minutes?|mins?\b|m\b))/i);
   const hindiBound = folded.match(/(\d{1,6})\s*(?:rupees|rs|rupaye)?\s+ke\s+(?:andar|neeche)\b/);
   const cap = bound ?? hindiBound;
   const budget = cap ? Math.max(0, Number(cap[1]) - Number(Boolean(hindiBound) || /under|below|less than/.test(cap[0]))) : undefined;
   const eta = folded.match(/\b(\d{1,3})\s*[- ]?\s*(?:minutes?|mins?\b|m\b)/);
+  const namedEdit = normalized.match(new RegExp(`^(?:please )?(?:make|change|set) (?:the )?(.+?) (?:to )?${numberText}\\b`));
   const quantityEdit = normalized.match(new RegExp(`^(?:please )?(?:make (?:it|that|them) |change (?:it|that|them) to |set (?:it|that|them) to |quantity )${numberText}\\b`));
   const orderQty = normalized.match(new RegExp(`^(?:(?:please )?(?:order|get|add|give|bring|want)(?: me)? |i want )?${numberText}\\s+[a-z]`))
     ?? normalized.match(new RegExp(`\\bfor ${numberText}\\b`));
-  const quantity = quantityEdit ? number(quantityEdit[1]) : orderQty ? number(orderQty[1]) : undefined;
+  const quantity = quantityEdit ? number(quantityEdit[1]) : namedEdit ? number(namedEdit[2]) : orderQty ? number(orderQty[1]) : undefined;
+  const explicitBasket = orderText.match(/^(?:(?:uh|um|erm|please) )*(?:add|order|get me|give me|i want) (.+)$/)?.[1];
+  const basketText = (explicitBasket ?? orderText).split(/\b(?:under|within|without|avoid|no|for)\b/)[0];
+  const clauses = basketText.split(/\s+and\s+/).map(clause => clause.trim()).filter(Boolean);
+  const items = clauses.length > 1 && (explicitBasket || clauses.every(matchDish)) ? clauses.map(clause => {
+    const count = clause.match(new RegExp(`^${numberText}\\s+`));
+    return { query: matchDish(clause), quantity: count ? number(count[1]) : 1 };
+  }) : undefined;
   const requestedDiet = /\bjain\b/.test(normalized) ? 'jain'
     : /\beggetarian\b/.test(normalized) ? 'eggetarian'
       : /\bnon veg(?:etarian)?\b/.test(normalized) ? 'nonveg'
@@ -74,12 +83,12 @@ export function parseRequest(text) {
   const profileExclusions = exclusions(text);
   const openEnded = /\b(something|anything|meal|lunch|dinner|food|breakfast|khana)\b/.test(normalized);
   return {
-    query, restaurant: name, cuisine,
+    query, restaurant: name, cuisine, items, editTarget: namedEdit && matchDish(namedEdit[1]),
     browseCuisines: /^(?:(?:show|list|browse)(?: me)? (?:the |available )?)?cuisines?(?: please)?$|^what cuisines(?: are available| do you have)?$/.test(normalized),
-    browseMenu: /^(?:what else(?: can i add| is available)?|what can i add|(?:show(?: me)? (?:the )?)?menu)$/.test(normalized),
+    browseMenu: (/\bmenus?\b/.test(foodText) && (!query || !explicitBasket)) || /^(?:what else(?: can i add| is available)?|what can i add|(?:show(?: me)? (?:the )?)?menu)$/.test(normalized),
     diet: requestedDiet, exclude_allergens: profileExclusions,
     budget, eta: eta ? Number(eta[1]) : undefined,
-    quantity, quantityEdit: Boolean(quantityEdit) || /^(make it|change it to|quantity)\b/.test(normalized),
+    quantity, quantityEdit: Boolean(quantityEdit || namedEdit) || /^(make it|change it to|quantity)\b/.test(normalized),
     minSpice: spicy ? 4 : undefined, maxSpice: mild || light ? 2 : undefined,
     light, lessSpicy, swap, replacement,
     suggest: /^(?:sweet(?:s)?|desserts?|something sweet)(?: please)?$/.test(normalized)

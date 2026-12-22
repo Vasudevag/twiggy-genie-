@@ -26,6 +26,7 @@ let busy = false;
 let mode = 'profile';
 let coordinates;
 let voiceReply = false;
+let stopVoiceInput = () => {};
 
 function element(tag, classes, text) {
   const node = document.createElement(tag);
@@ -84,8 +85,10 @@ function scrollLatest() {
 }
 function setBusy(value) {
   busy = value;
-  for (const node of [$('send'), $('review'), $('listen'), $('account'), $('edit-profile'), $('location')]) node.disabled = value;
-  document.querySelectorAll('.cart-line button, .preview-actions button').forEach(node => { node.disabled = value; });
+  for (const node of [$('send'), $('review'), $('browse-menu'), $('listen'), $('account'), $('edit-profile'), $('location')]) node.disabled = value;
+  document.querySelectorAll('.cart-line button, .preview-actions button, .menu-option').forEach(node => {
+    node.disabled = value || (node.dataset.revision !== undefined && Number(node.dataset.revision) !== cart.revision);
+  });
 }
 function setIdentity(identity, newToken) {
   if (newToken) {
@@ -242,24 +245,29 @@ function watchOrder(order) {
       if (error.name !== 'AbortError') watchedOrder = undefined;
     });
 }
-async function send(text) {
+async function send(text, displayText = text) {
   const content = text.trim();
   if (!content || busy) return;
+  stopVoiceInput();
   setBusy(true);
-  invalidatePreviews();
   $('welcome').hidden = true;
   $('prompt').value = '';
-  message(content, true);
+  message(displayText.trim(), true);
   const target = message('Checking…', false);
   let sawText = false;
   let completed = false;
+  let showedPreview = false;
   try {
     await ensureSession();
     const response = await fetch('/api/chat', { method: 'POST', headers: headers(true), body: JSON.stringify({ message: content }) });
     await stream(response, (kind, payload) => {
       if (kind === 'tool') showTrace(target, payload);
       if (kind === 'cart') renderCart(payload);
-      if (kind === 'preview') showPreview(target, payload);
+      if (kind === 'preview') {
+        invalidatePreviews();
+        showPreview(target, payload);
+        showedPreview = true;
+      }
       if (kind === 'order') watchOrder(payload);
       if (kind === 'thinking') target.bubble.textContent = payload.message + '…';
       if (kind === 'delta') {
@@ -273,6 +281,19 @@ async function send(text) {
       }
       if (kind === 'done') {
         completed = true;
+        if (!showedPreview && !payload.preserves_preview) invalidatePreviews();
+        if (payload.menu?.length) {
+          const menu = element('div', 'menu-options');
+          for (const dish of payload.menu) {
+            const label = `Add ${dish.name} · ${money(dish.price)}${dish.restaurant_name ? ` · ${dish.restaurant_name}` : ''}`;
+            const add = button(label, 'secondary menu-option', () =>
+              send(`Add menu item ${dish.id} at revision ${payload.menu_revision}`, `Add ${dish.name}`));
+            add.dataset.revision = payload.menu_revision;
+            add.disabled = true;
+            menu.append(add);
+          }
+          target.body.append(menu);
+        }
         if (payload.outcome === 'suggestion' && payload.suggestion?.can_add) {
           const actions = element('div', 'preview-actions');
           const add = button('Add this dish', 'secondary', () => send('Add it'));
@@ -416,6 +437,7 @@ $('prompt').addEventListener('keydown', event => {
 });
 document.querySelectorAll('[data-prompt]').forEach(node => node.addEventListener('click', () => send(node.dataset.prompt)));
 $('review').addEventListener('click', () => send('Review cart'));
+$('browse-menu').addEventListener('click', () => send('Show menu'));
 $('cancel-order').addEventListener('click', () => send('Cancel order'));
 $('mobile-cart').addEventListener('click', () => $('sidebar').scrollIntoView({ behavior: 'smooth' }));
 const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
@@ -425,21 +447,72 @@ if (Recognition) {
   mic.hidden = false;
   const recognition = new Recognition();
   recognition.lang = 'en-IN';
-  recognition.onstart = () => mic.setAttribute('aria-pressed', 'true');
-  recognition.onend = () => mic.setAttribute('aria-pressed', 'false');
-  recognition.onerror = () => { $('composer-note').textContent = 'Voice input is unavailable. You can still type your request.'; };
-  recognition.onresult = event => {
-    $('prompt').value = event.results[0][0].transcript;
-    voiceReply = true;
-    $('composer-note').textContent = 'Review the transcript, then send it to Genie.';
-    $('prompt').focus();
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  let listening = false;
+  let acceptingResults = false;
+  let restartAvailable = false;
+  let earlierWords = '';
+  let currentWords = '';
+  const note = $('composer-note');
+  stopVoiceInput = () => {
+    acceptingResults = false;
+    restartAvailable = false;
+    if (listening) recognition.abort();
   };
-  mic.addEventListener('click', () => {
+  recognition.onstart = () => {
+    mic.setAttribute('aria-pressed', 'true');
+    note.textContent = 'Listening… Click the voice button again when you finish.';
+  };
+  recognition.onend = () => {
+    listening = false;
+    mic.setAttribute('aria-pressed', 'false');
+    if (acceptingResults && restartAvailable && currentWords) {
+      restartAvailable = false;
+      earlierWords = $('prompt').value.trim();
+      currentWords = '';
+      if (startListening()) return;
+    }
+    if (acceptingResults && voiceReply) note.textContent = 'Review the transcript, then send it to Genie.';
+    acceptingResults = false;
+  };
+  recognition.onerror = event => {
+    if (!acceptingResults) return;
+    acceptingResults = false;
+    console.warn('Genie voice error:', event.error);
+    note.textContent = 'Voice input stopped. You can retry or edit your request.';
+  };
+  recognition.onresult = event => {
+    if (!acceptingResults) return;
+    const transcript = Array.from(event.results, result => result[0].transcript.trim()).join(' ').trim();
+    if (!transcript) return;
+    currentWords = transcript;
+    $('prompt').value = [earlierWords, currentWords].filter(Boolean).join(' ');
+    voiceReply = true;
+  };
+  function startListening() {
     try {
       recognition.start();
-    } catch {
-      recognition.stop();
+      listening = true;
+      acceptingResults = true;
+      return true;
+    } catch (error) {
+      acceptingResults = false;
+      console.warn('Genie could not start voice input:', error.name);
+      note.textContent = 'Voice input could not start. Try again or type your request.';
+      return false;
     }
+  }
+  mic.addEventListener('click', () => {
+    if (listening) {
+      restartAvailable = false;
+      recognition.stop();
+      return;
+    }
+    earlierWords = voiceReply ? $('prompt').value.trim() : '';
+    currentWords = '';
+    restartAvailable = true;
+    startListening();
   });
 }
 

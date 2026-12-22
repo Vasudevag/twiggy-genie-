@@ -19,7 +19,7 @@ export function toolsFor(commerce) {
       input: menuInput, output: menuOutput, readOnly: true, invoke: commerce.menu,
     },
     add_to_cart: {
-      description: 'Add, set, remove, swap or clear items. Profiles and cart spending and ETA constraints are enforced. Any successful edit invalidates previous confirmations.',
+      description: 'Add, set, remove, swap or clear items. Use items for an atomic batch add. Profiles and cart spending and ETA constraints are enforced. Any successful edit invalidates previous confirmations.',
       input: changeInput, output: cartOutput, invoke: commerce.changeCart,
     },
     view_cart: {

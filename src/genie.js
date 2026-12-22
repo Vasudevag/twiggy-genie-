@@ -12,7 +12,11 @@ const safeError = error => error instanceof AppError;
 const formatItems = cart => cart.items.map(item => `${item.quantity} × ${item.name}`).join(', ');
 const previewText = cart => `${formatItems(cart)} from ${cart.restaurant.name} · ${formatMoney(cart.total)} · about ${cart.eta_minutes} min.`;
 
-function selectLine(cart, text) {
+function selectLine(cart, text, query) {
+  if (query) {
+    const matches = cart.items.filter(item => normalizeText(item.name).includes(query));
+    return matches.length === 1 ? matches[0] : undefined;
+  }
   if (cart.items.length === 1) return cart.items[0];
   const matches = cart.items.filter(item => {
     const words = normalizeText(item.name.split(' (')[0]).split(' ').filter(word => word.length > 3);
@@ -63,6 +67,7 @@ export async function runGenie({ text, user, client, state, emit, env }) {
     emit('cart', cart);
     const result = await call('preview_order', { ...guards, expected_revision: cart.revision });
     if (safeError(result)) return failure(result);
+    delete state.offer;
     state.pending = { id: result.confirmation_id, stage: 1 };
     emit('preview', { cart: result.cart, expires_at: result.expires_at, high_total: result.requires_extra_confirmation, stage: 1 });
     return finish(
@@ -118,12 +123,12 @@ export async function runGenie({ text, user, client, state, emit, env }) {
     return finish(`Your order is ${order.status.toLowerCase().replaceAll('_', ' ')}.`, 'tracked', { order });
   }
 
-  delete state.pending;
-  delete state.offer;
   const cart = await call('view_cart');
   if (safeError(cart)) return failure(cart);
   emit('cart', cart);
   if (/^(empty|clear|reset) (?:my |the )?cart$/.test(normalized)) {
+    delete state.pending;
+    delete state.offer;
     const cleared = await call('add_to_cart', { action: 'clear', expected_revision: cart.revision });
     if (safeError(cleared)) return failure(cleared);
     emit('cart', cleared);
@@ -138,6 +143,24 @@ export async function runGenie({ text, user, client, state, emit, env }) {
     return finish('What are you craving? You can name a dish or tell me your budget, spice and delivery preferences.', 'clarification');
   }
 
+  const exactMenuItem = normalized.match(/^add menu item ([a-z0-9]+) at revision (\d+)$/);
+  if (exactMenuItem) {
+    const menu = state.menu;
+    const dishId = exactMenuItem[1].toUpperCase();
+    const revision = Number(exactMenuItem[2]);
+    if (!menu || menu.revision !== revision || cart.revision !== revision || !menu.ids.includes(dishId)) {
+      return finish('That menu selection has expired. Open Browse menu again for current options.', 'clarification',
+        { preserves_preview: Boolean(state.pending) });
+    }
+    const changed = await call('add_to_cart', {
+      ...menu.guards, dish_id: dishId, expected_revision: revision,
+    });
+    if (safeError(changed)) return failure(changed);
+    state.guards = menu.guards;
+    delete state.menu;
+    return checkout(changed, menu.guards);
+  }
+
   let request = direct;
   if (!activeCart(direct) && !direct.query && !direct.cuisine && !direct.restaurant && !direct.broad && !direct.browseCuisines && !direct.browseMenu && !/^my usual\b/.test(normalized)) {
     emit('thinking', { message: 'Checking what you asked for' });
@@ -147,37 +170,113 @@ export async function runGenie({ text, user, client, state, emit, env }) {
   }
   state.previous = text;
   const waiting = state.waiting ?? {};
-  const guards = orderGuards(state.guards ?? {}, request);
+  const browseCategory = request.cuisine && normalizeText(request.cuisine) === normalized;
+  const browsing = request.browseCuisines || request.browseMenu || browseCategory;
+  const previousGuards = state.guards ?? {};
+  // An empty cart opens a new browse. Keep food restrictions, but use the saved budget
+  // and any time or budget limits explicitly requested for this browse.
+  const guards = orderGuards(browsing && !cart.items.length
+    ? { diet: previousGuards.diet, exclude_allergens: previousGuards.exclude_allergens }
+    : previousGuards, request);
   if ((guards.max_total !== undefined && guards.max_total < 1) || (guards.max_eta_minutes !== undefined && (guards.max_eta_minutes < 1 || guards.max_eta_minutes > 240))) {
     return finish('What budget of at least ₹1 and delivery limit of up to 240 minutes should I use?', 'clarification');
   }
   if (request.quantity !== undefined && (request.quantity < 1 || request.quantity > 50)) {
     return finish('How many servings would you like, between 1 and 50?', 'clarification');
   }
-  if (request.browseCuisines || request.browseMenu) {
+  if (browsing) {
+    delete state.offer;
+    if (request.diet || request.exclude_allergens.length || request.budget !== undefined || request.eta !== undefined) {
+      delete state.pending;
+    }
     const filters = { diet: guards.diet, exclude_allergens: guards.exclude_allergens, max_eta_minutes: guards.max_eta_minutes };
     const budget = Math.min(cart.budget_limit, guards.max_total ?? Infinity);
-    if (request.browseMenu && cart.restaurant) {
+    const menuDetails = dishes => {
+      state.menu = { ids: dishes.map(dish => dish.id), guards, revision: cart.revision };
+      return { menu: dishes, menu_revision: cart.revision, preserves_preview: Boolean(state.pending) };
+    };
+    if (cart.restaurant && (!request.restaurant || normalizeText(cart.restaurant.name).includes(normalizeText(request.restaurant))) && (request.browseMenu || (browseCategory && request.cuisine === cart.restaurant.cuisine))) {
       const remaining = budget - cart.total;
       if (remaining <= 0) return finish('Your cart has reached its budget. You can say “Review cart” or remove an item first.', 'unavailable');
       const menu = await call('get_menu', { ...filters, restaurant_id: cart.restaurant.id, max_price: remaining });
       if (safeError(menu)) return failure(menu);
-      const names = [...new Set(menu.dishes.map(dish => dish.name.split(' (')[0]))].slice(0, 4);
+      const names = [...new Set(menu.dishes.map(dish => `${dish.name} · ${formatMoney(dish.price)}`))];
       return finish(names.length && menu.restaurant.is_open
-        ? `From ${menu.restaurant.name}, you can add ${names.join(', ')}. Which dish would you like?`
-        : `I found no eligible additions from ${cart.restaurant.name}. You can say “Review cart” or “Clear cart” to start again.`, 'clarification');
+        ? `Eligible menu at ${menu.restaurant.name}:\n${names.map(name => `• ${name}`).join('\n')}\n\nWhich dish would you like to add?`
+        : `I found no eligible additions from ${cart.restaurant.name}. You can say “Review cart” or “Clear cart” to start again.`, 'clarification',
+      menuDetails(menu.restaurant.is_open ? menu.dishes : []));
     }
-    const result = await call('search_restaurants', { ...filters, max_price: budget, limit: 20 });
+    const result = await call('search_restaurants', { ...filters, restaurant_name: request.restaurant, cuisine: request.cuisine, max_price: budget, limit: 20 });
     if (safeError(result)) return failure(result);
+    if ((request.browseMenu || browseCategory) && result.restaurants.length) {
+      const options = [];
+      const listings = [];
+      for (const restaurant of result.restaurants.slice(0, 5)) {
+        const menu = await call('get_menu', { ...filters, restaurant_id: restaurant.id, max_price: budget });
+        if (safeError(menu)) return failure(menu);
+        if (!menu.restaurant.is_open) continue;
+        const dishGroups = Map.groupBy(menu.dishes, dish => normalizeText(dish.name.split(' (')[0]));
+        const dishes = request.restaurant ? menu.dishes : [...dishGroups.values()].slice(0, 3).map(group => group[0]);
+        if (!dishes.length) continue;
+        listings.push(`${restaurant.name}: ${dishes.map(dish => `${dish.name} · ${formatMoney(dish.price)}`).join(', ')}`);
+        options.push(...dishes.map(dish => ({ ...dish, restaurant_name: restaurant.name })));
+      }
+      if (!listings.length) return finish('The matching menus are currently unavailable.', 'unavailable');
+      const heading = request.restaurant ? 'Matching restaurant menus' : `Menu highlights in ${user.profile.city}`;
+      return finish(`${heading}:\n${listings.join('\n')}\n\nWhich dish would you like?`, 'clarification', menuDetails(cart.restaurant ? [] : options));
+    }
     const cuisines = [...new Set(result.restaurants.map(restaurant => restaurant.cuisine))];
     return finish(cuisines.length
       ? `Available cuisines in ${user.profile.city} include ${cuisines.join(', ')}. Which would you like to explore?`
-      : 'I found no open menus that fit your current preferences and budget.', 'clarification');
+      : 'I found no open menus that fit your current preferences and budget.', 'clarification', { preserves_preview: Boolean(state.pending) });
   }
+  delete state.pending;
+  delete state.offer;
   const cartArgs = { ...guards, expected_revision: cart.revision };
-  const matchedLine = selectLine(cart, normalized);
+  if (request.items && !activeCart(request)) {
+    const items = request.items;
+    if (items.length > 8 || items.some(item => !item.query || item.quantity < 1 || item.quantity > 50)) {
+      return finish('Which dishes and quantities should I add? Try “Add one pav bhaji and two pani puri.”', 'clarification');
+    }
+    const availableBudget = Math.min(cart.budget_limit, guards.max_total ?? Infinity) - cart.total;
+    const filters = { diet: guards.diet, exclude_allergens: guards.exclude_allergens,
+      max_eta_minutes: Math.min(guards.max_eta_minutes ?? Infinity, cart.max_eta_minutes ?? Infinity),
+      min_spice_level: request.minSpice, max_spice_level: request.maxSpice };
+    if (!Number.isFinite(filters.max_eta_minutes)) delete filters.max_eta_minutes;
+    if (availableBudget < 1) return finish('Your cart has reached its budget. Remove an item or review the cart.', 'budget_limit');
+    let restaurants = cart.restaurant ? [cart.restaurant] : [];
+    if (!cart.restaurant) {
+      const search = await call('search_restaurants', { ...filters, dish_query: items[0].query, restaurant_name: request.restaurant, limit: 20 });
+      if (safeError(search)) return failure(search);
+      restaurants = search.restaurants;
+    }
+    for (const restaurant of restaurants) {
+      if (request.restaurant && !normalizeText(restaurant.name).includes(normalizeText(request.restaurant))) continue;
+      const menu = await call('get_menu', { ...filters, restaurant_id: restaurant.id, max_price: availableBudget });
+      if (safeError(menu)) return failure(menu);
+      if (!menu.restaurant.is_open) continue;
+      const picks = items.map(item => {
+        const matches = menu.dishes.filter(dish => normalizeText(dish.name).includes(item.query));
+        return matches.reduce((cheapest, dish) => !cheapest || dish.price < cheapest.price ? dish : cheapest, undefined);
+      });
+      if (picks.some(dish => !dish)) continue;
+      const subtotal = picks.reduce((total, dish, index) => total + dish.price * items[index].quantity, 0);
+      if (subtotal > availableBudget) continue;
+      const changed = await call('add_to_cart', {
+        ...cartArgs, action: 'add', restaurant_id: restaurant.id,
+        items: picks.map((dish, index) => ({ dish_id: dish.id, quantity: items[index].quantity })),
+      });
+      if (safeError(changed)) return failure(changed);
+      state.guards = guards;
+      delete state.waiting;
+      return checkout(changed, guards);
+    }
+    const place = cart.restaurant ? ` at ${cart.restaurant.name}` : ' at one restaurant';
+    return finish(`I couldn’t fit every requested dish and quantity into one eligible cart${place}. Your basket is as it was. Say “Show menu” to choose dishes individually.`, 'unavailable');
+  }
+  const matchedLine = selectLine(cart, normalized, request.remove ? request.query : request.editTarget);
   if (activeCart(request) && !matchedLine) {
-    return finish(cart.items.length ? 'Which item in your cart should I change?' : 'Which dish would you like me to start with?', 'clarification');
+    return finish(cart.items.length ? `Which item should I change? Your cart has ${formatItems(cart)}.` : 'Which dish would you like me to start with?', 'clarification');
   }
   if (request.quantityEdit && request.quantity === undefined) {
     return finish('How many servings would you like?', 'clarification');
@@ -188,7 +287,8 @@ export async function runGenie({ text, user, client, state, emit, env }) {
     });
     if (safeError(changed)) {
       const high = changed.details?.high_total ? ' A total above ₹2,000 will also need two approvals.' : '';
-      return finish(changed.message + high, 'blocked', { code: changed.code });
+      const recovery = changed.code === 'BUDGET_EXCEEDED' ? ' Your current quantities are saved. Review the cart or ask for fewer servings.' : '';
+      return finish(changed.message + high + recovery, 'blocked', { code: changed.code });
     }
     if (!changed.items.length) {
       delete state.guards;

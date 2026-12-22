@@ -277,7 +277,83 @@ test('Genie handles speech spellings and offers a way out of unrecognized reques
   assert.equal((await chat(token, 'icecream')).outcome, 'unavailable');
   assert.match((await chat(token, 'cuisine')).message, /Available cuisines.*South Indian/i);
   await chat(token, 'Order Pav Bhaji from Royal Darbar 61');
-  assert.match((await chat(token, 'What else can I add?')).message, /Royal Darbar 61.*Pani Puri/i);
+  assert.match((await chat(token, 'What else can I add?')).message, /Royal Darbar 61.*Pani Puri/is);
+  const menu = await chat(token, 'give me all menu avaliabe');
+  assert.match(menu.message, /Eligible menu at Royal Darbar 61/);
+  assert.match(menu.message, /Pani Puri.*₹/);
+  assert.equal((await chat(token, 'street food')).outcome, 'clarification');
+  assert.equal((await (await http('/api/cart', { token })).json()).items.length, 1);
   const result = await chat(token, 'Add Pani Puri');
   assert.equal(result.cart.items.length, 2);
+});
+
+test('a two-dish request, named quantity edit, browse, confirm and track work in one shopping session', async t => {
+  const { token, call } = await ownClient(t, { budget: 1000 });
+  const initialMenu = await chat(token, 'give me all menu available from Royal Darbar 61');
+  assert.ok(initialMenu.menu.length);
+  const batch = await chat(token, 'one pav bhaji and two pani puri from Royal Darbar 61');
+  assert.equal(batch.outcome, 'preview');
+  assert.deepEqual(batch.cart.items.map(item => item.quantity), [1, 2]);
+  const edited = await chat(token, 'Make the pani puri three');
+  assert.equal(edited.outcome, 'preview');
+  assert.deepEqual(edited.cart.items.map(item => item.quantity), [1, 3]);
+  const stalled = await chat(token, 'Add one pani puri and one ice cream');
+  assert.equal(stalled.outcome, 'unavailable');
+  assert.deepEqual((await call('view_cart')).items.map(item => item.quantity), [1, 3]);
+  const review = await chat(token, 'Review cart');
+  assert.equal(review.outcome, 'preview');
+  const browse = await chat(token, 'Show menu');
+  assert.equal(browse.preserves_preview, true);
+  assert.equal(browse.menu_revision, review.cart.revision);
+  assert.ok(browse.menu.every(item => !item.allergens.includes('peanut')));
+  const placed = await chat(token, 'Yes');
+  assert.equal(placed.outcome, 'placed');
+  assert.equal(placed.order.cart.total, review.cart.total);
+  const tracking = await chat(token, 'Track my order');
+  assert.equal(tracking.order.order_id, placed.order.order_id);
+});
+
+test('menu Add selects an exact variant and rejects stale selections without adding another dish', async t => {
+  const { token, call } = await ownClient(t);
+  const menu = await chat(token, 'Show menu from Chaat Hub 1');
+  const dish = menu.menu.find(item => item.restaurant_id === 'R001');
+  assert.ok(dish);
+  const selection = `Add menu item ${dish.id} at revision ${menu.menu_revision}`;
+  const added = await chat(token, selection);
+  assert.equal(added.outcome, 'preview');
+  assert.equal(added.cart.items[0].id, dish.id);
+  assert.match((await chat(token, selection)).message, /expired/i);
+  assert.equal((await call('view_cart')).items[0].quantity, 1);
+  assert.equal((await chat(token, 'Yes')).outcome, 'placed');
+});
+
+test('batch cart rules reject an over-budget or unsafe group atomically', async t => {
+  const { call } = await ownClient(t, { budget: 400, allergens: ['peanut'] });
+  const initial = await call('view_cart');
+  const menu = await call('get_menu', { restaurant_id: 'R061', dish_query: 'pani puri' });
+  const dish = menu.dishes[0];
+  assert.ok(dish);
+  const overBudget = await call('add_to_cart', {
+    items: [{ dish_id: dish.id, quantity: 1 }, { dish_id: dish.id, quantity: 5 }],
+  });
+  assert.equal(overBudget.code, 'BUDGET_EXCEEDED');
+  const unsafe = await call('add_to_cart', {
+    items: [{ dish_id: 'D0001', quantity: 1 }, { dish_id: 'D0002', quantity: 1 }],
+  });
+  assert.equal(unsafe.code, 'DIET_RESTRICTION');
+  assert.deepEqual(await call('view_cart'), initial);
+});
+
+test('browsing with an empty cart resets prior price and ETA limits and shows distinct dishes', async () => {
+  const token = await evaluateProfile({ budget: 3500 });
+  assert.equal((await chat(token, 'Order ice cream under ₹100 within 28 minutes')).outcome, 'unavailable');
+  const browse = await chat(token, 'Show menu');
+  assert.ok(browse.menu.some(dish => dish.price >= 100));
+  assert.ok(browse.menu.some(dish => dish.eta_minutes > 28));
+  assert.ok(browse.menu.every(dish => !dish.allergens.includes('peanut')));
+  for (const dishes of Map.groupBy(browse.menu, dish => dish.restaurant_id).values()) {
+    assert.equal(new Set(dishes.map(dish => dish.name.split(' (')[0])).size, dishes.length);
+  }
+  const constrained = await chat(token, 'Show menus under ₹100 within 28 minutes');
+  assert.ok(constrained.menu.every(dish => dish.price < 100 && dish.eta_minutes <= 28));
 });

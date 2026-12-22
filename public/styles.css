@@ -90,6 +90,8 @@ h1, h2, p { margin: 0; }
 .preview-card { display: grid; gap: 7px; border: 1px solid #eec6b5; background: #fffaf6; padding: 11px; border-radius: 13px; margin-top: 8px; font-size: 13px; }
 .preview-card strong { color: var(--orange-dark); }
 .preview-card span { color: var(--muted); }
+.menu-options { display: grid; gap: 6px; margin-top: 8px; }
+.menu-option { text-align: left; }
 .preview-actions { display: flex; gap: 7px; flex-wrap: wrap; }
 .voice { border: 0; background: #f7f1e8; border-radius: 9px; min-width: 34px; height: 35px; color: #694e36; font-size: 19px; }
 .voice[aria-pressed="true"] { background: #f6cdbd; color: var(--orange-dark); }
