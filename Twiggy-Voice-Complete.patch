@@ -1,0 +1,101 @@
+diff --git a/public/app.js b/public/app.js
+index 29828c3..4e29cc8 100644
+--- a/public/app.js
++++ b/public/app.js
+@@ -26,6 +26,7 @@ let busy = false;
+ let mode = 'profile';
+ let coordinates;
+ let voiceReply = false;
++let stopVoiceInput = () => {};
+ 
+ function element(tag, classes, text) {
+   const node = document.createElement(tag);
+@@ -245,6 +246,7 @@ function watchOrder(order) {
+ async function send(text) {
+   const content = text.trim();
+   if (!content || busy) return;
++  stopVoiceInput();
+   setBusy(true);
+   invalidatePreviews();
+   $('welcome').hidden = true;
+@@ -425,21 +427,72 @@ if (Recognition) {
+   mic.hidden = false;
+   const recognition = new Recognition();
+   recognition.lang = 'en-IN';
+-  recognition.onstart = () => mic.setAttribute('aria-pressed', 'true');
+-  recognition.onend = () => mic.setAttribute('aria-pressed', 'false');
+-  recognition.onerror = () => { $('composer-note').textContent = 'Voice input is unavailable. You can still type your request.'; };
++  recognition.continuous = true;
++  recognition.interimResults = true;
++  let listening = false;
++  let acceptingResults = false;
++  let restartAvailable = false;
++  let earlierWords = '';
++  let currentWords = '';
++  const note = $('composer-note');
++  stopVoiceInput = () => {
++    acceptingResults = false;
++    restartAvailable = false;
++    if (listening) recognition.abort();
++  };
++  recognition.onstart = () => {
++    mic.setAttribute('aria-pressed', 'true');
++    note.textContent = 'Listening… Click the voice button again when you finish.';
++  };
++  recognition.onend = () => {
++    listening = false;
++    mic.setAttribute('aria-pressed', 'false');
++    if (acceptingResults && restartAvailable && currentWords) {
++      restartAvailable = false;
++      earlierWords = $('prompt').value.trim();
++      currentWords = '';
++      if (startListening()) return;
++    }
++    if (acceptingResults && voiceReply) note.textContent = 'Review the transcript, then send it to Genie.';
++    acceptingResults = false;
++  };
++  recognition.onerror = event => {
++    if (!acceptingResults) return;
++    acceptingResults = false;
++    console.warn('Genie voice error:', event.error);
++    note.textContent = 'Voice input stopped. You can retry or edit your request.';
++  };
+   recognition.onresult = event => {
+-    $('prompt').value = event.results[0][0].transcript;
++    if (!acceptingResults) return;
++    const transcript = Array.from(event.results, result => result[0].transcript.trim()).join(' ').trim();
++    if (!transcript) return;
++    currentWords = transcript;
++    $('prompt').value = [earlierWords, currentWords].filter(Boolean).join(' ');
+     voiceReply = true;
+-    $('composer-note').textContent = 'Review the transcript, then send it to Genie.';
+-    $('prompt').focus();
+   };
+-  mic.addEventListener('click', () => {
++  function startListening() {
+     try {
+       recognition.start();
+-    } catch {
++      listening = true;
++      acceptingResults = true;
++      return true;
++    } catch (error) {
++      acceptingResults = false;
++      console.warn('Genie could not start voice input:', error.name);
++      note.textContent = 'Voice input could not start. Try again or type your request.';
++      return false;
++    }
++  }
++  mic.addEventListener('click', () => {
++    if (listening) {
++      restartAvailable = false;
+       recognition.stop();
++      return;
+     }
++    earlierWords = voiceReply ? $('prompt').value.trim() : '';
++    currentWords = '';
++    restartAvailable = true;
++    startListening();
+   });
+ }
+ 

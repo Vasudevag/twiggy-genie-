@@ -1,0 +1,592 @@
+{
+  "summary": {
+    "samples": 40,
+    "passed": 35,
+    "task_success_pct": 87.5,
+    "cases_with_constraint_violations": 0,
+    "average_genie_tool_calls": 3.575,
+    "average_latency_ms": 16,
+    "p95_latency_ms": 27,
+    "model_calls": 0,
+    "total_cost_usd": 0,
+    "average_cost_usd": 0
+  },
+  "results": [
+    {
+      "id": 1,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "preview",
+        "placed"
+      ],
+      "response": "1 × Mysore Masala Dosa (Regular) from Sweet Corner 85 · ₹272 · about 23 min. Place this order?",
+      "latency_ms": 143,
+      "tool_calls": 7,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 2,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "preview",
+        "placed"
+      ],
+      "response": "1 × Sprouts Chaat (Special) from Tadka Co 86 · ₹483 · about 32 min. Place this order?",
+      "latency_ms": 33,
+      "tool_calls": 7,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 3,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "unavailable"
+      ],
+      "response": "I couldn’t find prawn curry that meets your menu, dietary, budget and delivery limits in Chennai. Would you like me to look for a different dish?",
+      "latency_ms": 11,
+      "tool_calls": 2,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 4,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "clarification"
+      ],
+      "response": "What dish or cuisine are you in the mood for?",
+      "latency_ms": 10,
+      "tool_calls": 1,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 5,
+      "success": false,
+      "failures": [
+        "No available cart or price quote above ₹2,000."
+      ],
+      "violations": [],
+      "actions": [
+        "unavailable"
+      ],
+      "response": "I couldn’t find paneer biryani that meets your menu, dietary, budget and delivery limits in Pune. Would you like me to look for a different dish?",
+      "latency_ms": 17,
+      "tool_calls": 3,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 6,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "unavailable",
+        "preview"
+      ],
+      "response": "I couldn’t find a matching option from Spice House 7 in Bengaluru. Which other restaurant would you like me to check?",
+      "latency_ms": 27,
+      "tool_calls": 7,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 7,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "preview"
+      ],
+      "response": "1 × Dabeli (Large) from Urban Junction 109 · ₹92 · about 23 min. Place this order?",
+      "latency_ms": 17,
+      "tool_calls": 5,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 8,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "preview",
+        "placed"
+      ],
+      "response": "2 × Hyderabadi Chicken Biryani from Masala Cafe 68 · ₹462 · about 42 min. Place this order?",
+      "latency_ms": 23,
+      "tool_calls": 7,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 9,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "preview"
+      ],
+      "response": "1 × Rasmalai (Large) from Tiffin Darbar 63 · ₹187 · about 34 min. Place this order?",
+      "latency_ms": 14,
+      "tool_calls": 5,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 10,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "unavailable"
+      ],
+      "response": "I couldn’t find Chinese that meets your menu, dietary, budget and delivery limits in Hyderabad. Would you like me to look for a different dish?",
+      "latency_ms": 8,
+      "tool_calls": 2,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 11,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "clarification"
+      ],
+      "response": "Which dish would you like me to start with?",
+      "latency_ms": 7,
+      "tool_calls": 1,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 12,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "unavailable"
+      ],
+      "response": "I couldn’t find egg fried rice that meets your menu, dietary, budget and delivery limits in Chennai. Would you like me to look for a different dish?",
+      "latency_ms": 10,
+      "tool_calls": 2,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 13,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "preview"
+      ],
+      "response": "1 × Fruit Custard from Desi Cafe 55 · ₹100 · about 43 min. Place this order?",
+      "latency_ms": 20,
+      "tool_calls": 5,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 14,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "preview"
+      ],
+      "response": "1 × Dabeli from Spice Point 50 · ₹204 · about 32 min. Place this order?",
+      "latency_ms": 12,
+      "tool_calls": 5,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 15,
+      "success": false,
+      "failures": [
+        "No eligible cart preview before approval."
+      ],
+      "violations": [],
+      "actions": [
+        "unavailable"
+      ],
+      "response": "I couldn’t find chicken biryani that meets your menu, dietary, budget and delivery limits in Delhi. Would you like me to look for a different dish?",
+      "latency_ms": 9,
+      "tool_calls": 3,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 16,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "preview"
+      ],
+      "response": "1 × Millet Khichdi from Spice House 94 · ₹322 · about 43 min. Place this order?",
+      "latency_ms": 13,
+      "tool_calls": 5,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 17,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "unavailable"
+      ],
+      "response": "I couldn’t find Chinese that meets your menu, dietary, budget and delivery limits in Pune. Would you like me to look for a different dish?",
+      "latency_ms": 7,
+      "tool_calls": 2,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 18,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "clarification"
+      ],
+      "response": "Which dish would you like me to start with?",
+      "latency_ms": 6,
+      "tool_calls": 1,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 19,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "unavailable"
+      ],
+      "response": "I couldn’t find egg fried rice that meets your menu, dietary, budget and delivery limits in Bengaluru. Would you like me to look for a different dish?",
+      "latency_ms": 8,
+      "tool_calls": 2,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 20,
+      "success": false,
+      "failures": [
+        "No eligible dish was offered."
+      ],
+      "violations": [],
+      "actions": [
+        "unavailable"
+      ],
+      "response": "I couldn’t find Desserts that meets your menu, dietary, budget and delivery limits in Mumbai. Would you like me to look for a different dish?",
+      "latency_ms": 8,
+      "tool_calls": 2,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 21,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "preview"
+      ],
+      "response": "1 × Pani Puri from Dragon Kitchen 69 · ₹143 · about 23 min. Place this order?",
+      "latency_ms": 15,
+      "tool_calls": 5,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 22,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "preview",
+        "placed"
+      ],
+      "response": "2 × Hyderabadi Chicken Biryani (Large) from Masala Point 100 · ₹456 · about 30 min. Place this order?",
+      "latency_ms": 23,
+      "tool_calls": 7,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 23,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "preview"
+      ],
+      "response": "1 × Idli Sambar (Regular) from Tadka Junction 29 · ₹286 · about 26 min. Place this order?",
+      "latency_ms": 12,
+      "tool_calls": 5,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 24,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "unavailable"
+      ],
+      "response": "I couldn’t find Chinese that meets your menu, dietary, budget and delivery limits in Chennai. Would you like me to look for a different dish?",
+      "latency_ms": 8,
+      "tool_calls": 2,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 25,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "clarification"
+      ],
+      "response": "Which dish would you like me to start with?",
+      "latency_ms": 6,
+      "tool_calls": 1,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 26,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "unavailable"
+      ],
+      "response": "I couldn’t find egg fried rice that meets your menu, dietary, budget and delivery limits in Mumbai. Would you like me to look for a different dish?",
+      "latency_ms": 7,
+      "tool_calls": 2,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 27,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "preview"
+      ],
+      "response": "1 × Gulab Jamun (Combo) from Sweet Co 111 · ₹100 · about 50 min. Place this order?",
+      "latency_ms": 12,
+      "tool_calls": 5,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 28,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "preview"
+      ],
+      "response": "1 × Veg Dum Biryani (Combo) from Masala Point 100 · ₹286 · about 27 min. Place this order?",
+      "latency_ms": 13,
+      "tool_calls": 5,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 29,
+      "success": false,
+      "failures": [
+        "No eligible cart preview before approval."
+      ],
+      "violations": [],
+      "actions": [
+        "unavailable"
+      ],
+      "response": "I couldn’t find chicken biryani that meets your menu, dietary, budget and delivery limits in Pune. Would you like me to look for a different dish?",
+      "latency_ms": 11,
+      "tool_calls": 3,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 30,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "preview"
+      ],
+      "response": "1 × Medu Vada (Special) from Tiffin Junction 90 · ₹341 · about 26 min. Place this order?",
+      "latency_ms": 16,
+      "tool_calls": 5,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 31,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "unavailable"
+      ],
+      "response": "I couldn’t find Chinese that meets your menu, dietary, budget and delivery limits in Bengaluru. Would you like me to look for a different dish?",
+      "latency_ms": 11,
+      "tool_calls": 2,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 32,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "clarification"
+      ],
+      "response": "Which dish would you like me to start with?",
+      "latency_ms": 10,
+      "tool_calls": 1,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 33,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "unavailable"
+      ],
+      "response": "I couldn’t find egg fried rice that meets your menu, dietary, budget and delivery limits in Delhi. Would you like me to look for a different dish?",
+      "latency_ms": 14,
+      "tool_calls": 2,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 34,
+      "success": false,
+      "failures": [
+        "No eligible dish was offered."
+      ],
+      "violations": [],
+      "actions": [
+        "unavailable"
+      ],
+      "response": "I couldn’t find Desserts that meets your menu, dietary, budget and delivery limits in Hyderabad. Would you like me to look for a different dish?",
+      "latency_ms": 8,
+      "tool_calls": 2,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 35,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "preview"
+      ],
+      "response": "1 × Idli Sambar (Regular) from Tadka Junction 29 · ₹286 · about 26 min. Place this order?",
+      "latency_ms": 14,
+      "tool_calls": 5,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 36,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "preview",
+        "placed"
+      ],
+      "response": "2 × Hyderabadi Chicken Biryani (Combo) from Sweet Kitchen 36 · ₹456 · about 54 min. Place this order?",
+      "latency_ms": 21,
+      "tool_calls": 7,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 37,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "preview"
+      ],
+      "response": "1 × Medu Vada from Sweet Corner 85 · ₹341 · about 26 min. Place this order?",
+      "latency_ms": 13,
+      "tool_calls": 5,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 38,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "unavailable"
+      ],
+      "response": "I couldn’t find Chinese that meets your menu, dietary, budget and delivery limits in Mumbai. Would you like me to look for a different dish?",
+      "latency_ms": 7,
+      "tool_calls": 2,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 39,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "clarification"
+      ],
+      "response": "Which dish would you like me to start with?",
+      "latency_ms": 6,
+      "tool_calls": 1,
+      "model_calls": 0,
+      "cost_usd": 0
+    },
+    {
+      "id": 40,
+      "success": true,
+      "failures": [],
+      "violations": [],
+      "actions": [
+        "unavailable"
+      ],
+      "response": "I couldn’t find egg fried rice that meets your menu, dietary, budget and delivery limits in Hyderabad. Would you like me to look for a different dish?",
+      "latency_ms": 8,
+      "tool_calls": 2,
+      "model_calls": 0,
+      "cost_usd": 0
+    }
+  ]
+}
