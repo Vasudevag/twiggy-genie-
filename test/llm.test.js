@@ -54,6 +54,15 @@ test('LLM uses real MCP results, cannot place, previews edits, remembers turns a
   assert.equal(tracked.outcome, 'reply');
   assert.ok(requests.at(-1).messages.some(message => message.role === 'tool' && message.content.includes('PLACED')));
   assert.ok(requests.at(-1).messages.some(message => message.role === 'user' && message.content.includes('Mysore breakfast')));
-  const outage = await say('Which desserts could I try?');
+  replies.push(tool('search_restaurants', { limit: 5 }), { role: 'assistant', content: 'Here are some eligible menu choices.' });
+  const browse = await say('can you give me the menu');
+  assert.equal(browse.outcome, 'reply');
+  const browseInput = JSON.parse(requests.at(-2).messages.at(-1).content);
+  assert.equal(browseInput.fresh_search, true);
+  assert.equal(requests.at(-2).messages.filter(message => message.role === 'user').length, 1);
+  const fallback = await say('give me sweets under 300');
+  assert.ok(fallback.menu.length > 0);
+  assert.ok(fallback.menu.every(dish => dish.price < 300));
+  const outage = await say('Any update on dinner?');
   assert.equal(outage.outcome, 'provider_error');
 });

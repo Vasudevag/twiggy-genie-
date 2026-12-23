@@ -164,10 +164,14 @@ export async function runGenie({ text, user, client, state, emit, env }) {
   }
 
   if (env.LLM_API_KEY && env.LLM_MODEL) {
-    return runLlmGenie({ text, user, client, state, env, cart,
-      guards: orderGuards(state.guards ?? {}, direct), call, checkout, finish, emit,
+    const reply = await runLlmGenie({ text, user, client, state, env, cart,
+      guards: orderGuards(state.guards ?? {}, direct), freshSearch: (direct.browseMenu || direct.browseCuisines) && !cart.items.length, call, checkout, finish, emit,
       setUsage: value => { usage = value; },
     });
+    // On AI failure only recover with a read-only catalogue lookup.
+    if (reply.outcome !== 'provider_error' || cart.items.length || direct.items || activeCart(direct)
+      || !(direct.browseMenu || direct.cuisine) || direct.query) return reply;
+    direct.browseMenu = true;
   }
 
   let request = direct;
@@ -184,7 +188,7 @@ export async function runGenie({ text, user, client, state, emit, env }) {
   const previousGuards = state.guards ?? {};
   // An empty cart opens a new browse. Keep food restrictions, but use the saved budget
   // and any time or budget limits explicitly requested for this browse.
-  const guards = orderGuards(browsing && !cart.items.length
+  const guards = orderGuards(browsing && !cart.items.length && !usage.model_calls
     ? { diet: previousGuards.diet, exclude_allergens: previousGuards.exclude_allergens }
     : previousGuards, request);
   if ((guards.max_total !== undefined && guards.max_total < 1) || (guards.max_eta_minutes !== undefined && (guards.max_eta_minutes < 1 || guards.max_eta_minutes > 240))) {
@@ -198,7 +202,7 @@ export async function runGenie({ text, user, client, state, emit, env }) {
     if (request.diet || request.exclude_allergens.length || request.budget !== undefined || request.eta !== undefined) {
       delete state.pending;
     }
-    const filters = { diet: guards.diet, exclude_allergens: guards.exclude_allergens, max_eta_minutes: guards.max_eta_minutes };
+    const filters = { diet: guards.diet, exclude_allergens: guards.exclude_allergens, max_eta_minutes: guards.max_eta_minutes, min_spice_level: request.minSpice, max_spice_level: request.maxSpice };
     const budget = Math.min(cart.budget_limit, guards.max_total ?? Infinity);
     const menuDetails = dishes => {
       state.menu = { ids: dishes.map(dish => dish.id), guards, revision: cart.revision };
