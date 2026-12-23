@@ -95,6 +95,7 @@ h1, h2, p { margin: 0; }
 .preview-actions { display: flex; gap: 7px; flex-wrap: wrap; }
 .voice { border: 0; background: #f7f1e8; border-radius: 9px; min-width: 34px; height: 35px; color: #694e36; font-size: 19px; }
 .voice[aria-pressed="true"] { background: #f6cdbd; color: var(--orange-dark); }
+.stop-speaking { color: #9c2d18; font-size: 14px; font-weight: 800; }
 .composer-area { padding: 12px 22px 13px; border-top: 1px solid var(--border); }
 .composer { border: 1px solid #e5dbcb; border-radius: 14px; padding: 6px; display: flex; align-items: end; gap: 6px; background: var(--paper); }
 .composer:focus-within { border-color: #cd7e66; }

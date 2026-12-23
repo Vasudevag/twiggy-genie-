@@ -80,6 +80,32 @@ async function stream(response, processEvent) {
     reader.releaseLock();
   }
 }
+function speechSummary(payload) {
+  if (!payload.menu?.length) return payload.speech_text ?? payload.message;
+  const restaurants = [...new Set(payload.menu.map(dish => dish.restaurant_name).filter(Boolean))];
+  const first = payload.menu[0];
+  const options = restaurants.length > 1 ? `across ${restaurants.length} restaurants` : `from ${restaurants[0] ?? 'the menu'}`;
+  return `I found ${payload.menu.length} matching options ${options}. One option is ${first.name} for ${money(first.price)}, arriving in about ${first.eta_minutes} minutes. The full list is on screen. Which one would you like?`;
+}
+function stopSpeaking() {
+  if (window.speechSynthesis) window.speechSynthesis.cancel();
+  $('stop-speaking').hidden = true;
+}
+function speakReply(payload) {
+  if (!window.speechSynthesis) return;
+  stopSpeaking();
+  const speech = new SpeechSynthesisUtterance(speechSummary(payload));
+  const voices = window.speechSynthesis.getVoices();
+  speech.voice = voices.find(voice => /^en-IN$/i.test(voice.lang))
+    ?? voices.find(voice => /^en-/i.test(voice.lang));
+  speech.lang = speech.voice?.lang ?? 'en-IN';
+  speech.rate = 0.96;
+  speech.onstart = () => { $('stop-speaking').hidden = false; };
+  $('stop-speaking').hidden = false;
+  speech.onend = () => { $('stop-speaking').hidden = true; };
+  speech.onerror = () => { $('stop-speaking').hidden = true; };
+  window.speechSynthesis.speak(speech);
+}
 function scrollLatest() {
   $('scroll').scrollTop = $('scroll').scrollHeight;
 }
@@ -302,10 +328,7 @@ async function send(text, displayText = text) {
           target.body.append(actions);
         }
         if (voiceReply && window.speechSynthesis) {
-          window.speechSynthesis.cancel();
-          const speech = new SpeechSynthesisUtterance(payload.message);
-          speech.lang = 'en-IN';
-          window.speechSynthesis.speak(speech);
+          speakReply(payload);
           voiceReply = false;
         }
       }
@@ -440,6 +463,7 @@ $('review').addEventListener('click', () => send('Review cart'));
 $('browse-menu').addEventListener('click', () => send('Show menu'));
 $('cancel-order').addEventListener('click', () => send('Cancel order'));
 $('mobile-cart').addEventListener('click', () => $('sidebar').scrollIntoView({ behavior: 'smooth' }));
+$('stop-speaking').addEventListener('click', stopSpeaking);
 const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
 if (Recognition) {
   const mic = $('listen');

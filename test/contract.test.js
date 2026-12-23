@@ -3,7 +3,7 @@ import { after, before, test } from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { start } from '../src/server.js';
 import { connectMcp, invokeMcp } from '../src/mcp.js';
-import { parseRequest } from '../src/intent.js';
+import { orderAction, parseRequest } from '../src/intent.js';
 
 let server;
 let clock = Date.now();
@@ -219,6 +219,17 @@ test('chat extraction retains a strict budget, ETA and multiple allergens', () =
   assert.deepEqual(plan.exclude_allergens, ['dairy', 'egg', 'peanut']);
 });
 
+test('order status and cancellation wording works with common word orders', () => {
+  for (const phrase of [
+    'order status', 'status order', 'what is the status of my order',
+    'where is my delivery', "where's my order", 'check my latest order',
+  ]) assert.equal(orderAction(phrase), 'status', phrase);
+  for (const phrase of ['cancel order', 'order cancel', 'cancel my delivery', 'cancel']) {
+    assert.equal(orderAction(phrase), 'cancel', phrase);
+  }
+  assert.equal(orderAction('show me the menu'), undefined);
+});
+
 test('a food word in a restaurant name does not become a dish filter', async t => {
   const { token } = await ownClient(t);
   const choice = await chat(token, 'Order from Dosa Junction 7, please');
@@ -311,6 +322,8 @@ test('a two-dish request, named quantity edit, browse, confirm and track work in
   assert.equal(placed.order.cart.total, review.cart.total);
   const tracking = await chat(token, 'Track my order');
   assert.equal(tracking.order.order_id, placed.order.order_id);
+  assert.equal((await chat(token, 'status order')).order.order_id, placed.order.order_id);
+  assert.equal((await chat(token, "where's my delivery")).order.order_id, placed.order.order_id);
 });
 
 test('menu Add selects an exact variant and rejects stale selections without adding another dish', async t => {

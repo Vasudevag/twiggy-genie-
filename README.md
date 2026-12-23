@@ -77,11 +77,23 @@ All commerce, account and chat routes that operate on a user require the bearer 
 
 ## Optional LLM and voice
 
-The built-in intent parser runs without API keys. For broader free-form and Hinglish phrasing, configure a tool-capable Chat Completions model in your local `.env` or host variables using `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL`. The model can extract an intent into a schema. Genie’s code handles MCP calls, the cart and every approval. Provider usage appears in eval metrics. Set the input and output prices per million tokens if your provider reports only token counts.
+The built-in intent parser runs without API keys. For broader free-form and Hinglish phrasing, configure a tool-capable Chat Completions model in your local `.env` or host variables using `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL`. When configured, the model selects catalogue, cart and tracking tools through a bounded conversation loop in `src/llm-genie.js`. Each call runs through the authenticated MCP client. Recent conversation, profile, current cart and tool results provide context. The application always previews edited carts and handles explicit approval. The model cannot invoke `place_order`. Provider usage appears in eval metrics. Set the input and output prices per million tokens if your provider reports only token counts.
 
 Voice input and spoken replies use browser speech features where available. The browser displays the transcript for review before sending it. Basic English and Hinglish expressions are supported by the built-in parser.
 
+Create `.env` in the project root and configure these values. Choose a model that supports function tools from your provider's model list.
+
+```dotenv
+LLM_BASE_URL=https://openrouter.ai/api/v1
+LLM_API_KEY=your_private_provider_key
+LLM_MODEL=your_provider_model_id
+```
+
+Restart with `npm start`. Keep `.env` private. Test natural requests, quantity edits, menu browsing, unavailable dishes, order tracking and confirmation. `npm test` includes a simulated provider that exercises actual HTTP/MCP commerce, history, preview enforcement and provider outages. A simulated provider validates integration behavior. Live language quality must be evaluated separately with the chosen model and credentials. Run `npm run eval -- --output LLM_EVAL_RESULTS.json` after configuration to record the actual model's results and costs.
+
 ## Eval results
+
+The recorded results below were measured with the built-in parser. They are not live LLM evaluation results.
 
 The [per-intent output](EVAL_RESULTS.json) records results for all 40 original prompts. The script starts the actual HTTP app, requests fresh evaluator tokens, streams each Genie turn and checks carts against the source data. It sends explicit approval only after an observed preview where the fixture expects checkout. It also checks that the descriptions from an actual seeded injection restaurant do not reach MCP output or trigger placement. The metrics count Genie’s MCP calls across turns. Latency includes token creation and chat responses on local loopback.
 

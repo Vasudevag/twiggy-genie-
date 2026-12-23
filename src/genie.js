@@ -1,7 +1,8 @@
 import { performance } from 'node:perf_hooks';
 import { AppError } from './store.js';
 import { normalizeAllergens, normalizeText } from './catalogue.js';
-import { enrich, parseRequest, readModelIntent, stricterDiet } from './intent.js';
+import { enrich, orderAction, parseRequest, readModelIntent, stricterDiet } from './intent.js';
+import { runLlmGenie } from './llm-genie.js';
 import { HIGH_TOTAL } from './commerce.js';
 import { invokeMcp } from './mcp.js';
 
@@ -76,7 +77,7 @@ export async function runGenie({ text, user, client, state, emit, env }) {
     );
   };
 
-  if (approval.test(normalized) || (priorOffer && /^(add it|add that|add this)$/.test(normalized))) {
+  if ((approval.test(normalized) && (prior || priorOffer || !env.LLM_API_KEY || !env.LLM_MODEL)) || (priorOffer && /^(add it|add that|add this)$/.test(normalized))) {
     if (!prior && priorOffer) {
       delete state.offer;
       const added = await call('add_to_cart', { ...priorOffer.guards, dish_id: priorOffer.dishId,
@@ -109,11 +110,12 @@ export async function runGenie({ text, user, client, state, emit, env }) {
     delete state.offer;
     return finish('Your cart is still available. Tell me what you’d like to change.', 'declined');
   }
-  if (/\b(track|where is|status of|cancel)\b.*\border\b|^(track|cancel|order status)$/.test(normalized)) {
+  const orderRequest = env.LLM_API_KEY && env.LLM_MODEL ? undefined : orderAction(text);
+  if (orderRequest) {
     const id = text.match(/\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/i)?.[0];
     const order = await call('track_order', id ? { order_id: id } : {});
     if (safeError(order)) return failure(order);
-    if (/\bcancel\b/.test(normalized)) {
+    if (orderRequest === 'cancel') {
       const cancelled = await call('cancel_order', { order_id: order.order_id });
       if (safeError(cancelled)) return failure(cancelled);
       emit('order', cancelled);
@@ -159,6 +161,13 @@ export async function runGenie({ text, user, client, state, emit, env }) {
     state.guards = menu.guards;
     delete state.menu;
     return checkout(changed, menu.guards);
+  }
+
+  if (env.LLM_API_KEY && env.LLM_MODEL) {
+    return runLlmGenie({ text, user, client, state, env, cart,
+      guards: orderGuards(state.guards ?? {}, direct), call, checkout, finish, emit,
+      setUsage: value => { usage = value; },
+    });
   }
 
   let request = direct;

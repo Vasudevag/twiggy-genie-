@@ -5,6 +5,7 @@ import { diet } from './schemas.js';
 const dishNames = [...new Set(dishes.map(dish => normalizeText(dish.name.split(' (')[0])))].sort((a, b) => b.length - a.length);
 const dishAliases = new Map([
   ['dosha', 'dosa'], ['doshas', 'dosa'], ['dosas', 'dosa'],
+  ['panner', 'paneer'], ['briyani', 'biryani'],
   ['biryanis', 'biryani'], ['biriyani', 'biryani'], ['biriani', 'biryani'], ['icecream', 'ice cream'],
 ]);
 const joinedNames = Map.groupBy(dishNames.filter(name => name.includes(' ')), name => name.replaceAll(' ', ''));
@@ -24,6 +25,22 @@ const numberText = '(\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|e
 const number = value => numbers[value] ?? Number(value);
 const foodWords = 'peanuts?|groundnuts?|moongfali|tree[ -]?nuts?|nuts?|cashews?|almonds?|walnuts?|milk|dairy|lactose|gluten|wheat|soy(?:a|beans?)?|eggs?|shellfish|prawns?|shrimp|crab|sesame|fish|mustard|celery|sulphites?|sulfites?|lupin|molluscs?|coconut|onions?|garlic';
 const foodIdentifier = new RegExp(`\\b(${foodWords})\\b`, 'gi');
+
+export function orderAction(text) {
+  const normalized = normalizeText(text);
+  const namesOrder = /\b(?:order|delivery|food|meal)\b/.test(normalized);
+  const namesLatestOrder = /\b(?:my|latest|last|recent)\s+(?:food|meal|order|delivery)\b/.test(normalized);
+  if (/\bcancel\b/.test(normalized) && (namesOrder || /\b(?:it|this|that)\b/.test(normalized) || normalized === 'cancel')) {
+    return 'cancel';
+  }
+  const asksStatus = /\b(?:status|track|tracking|progress|update|arrived|delivered)\b/.test(normalized)
+    || /\bwhere\b/.test(normalized)
+    || /\b(?:check|see)\b/.test(normalized);
+  if ((namesOrder && asksStatus) || namesLatestOrder || /\bwhere(?: is|'s) (?:my )?(?:order|food|delivery)\b/.test(normalized)) {
+    return 'status';
+  }
+  return undefined;
+}
 
 function exclusions(text) {
   const modifiers = /\b(?:no|without|avoid|allergic to|allergy to|allergies to|allergy:|exclude)\b[\s:]+([^.;!?]+)/gi;
