@@ -77,6 +77,8 @@ For account tokens, `POST /api/auth/signup` accepts `{email,password,name,profil
 
 All commerce, account and chat routes that operate on a user require the bearer header. A user profile includes `city`, `address`, `diet`, `allergens`, `budget` and optional `location: {lat,lng}`.
 
+The sidebar shows the current order only while it is active. When it reaches `DELIVERED` or `CANCELLED`, the tracking card is hidden and the final update remains in chat; placing another order shows that order's fresh status.
+
 If a profile update would make the current cart invalid, `PUT /api/me` returns `CART_CLEAR_CONFIRMATION_REQUIRED` without changing the profile or cart. After the user confirms, retry with `confirm_cart_clear: true` to save the profile and clear the cart.
 
 ## Optional LLM and voice

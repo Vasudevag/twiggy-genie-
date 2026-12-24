@@ -241,12 +241,12 @@ function showPreview(target, { cart: snapshot, stage }) {
 }
 function renderTracking(order) {
   watchedStatus = order.status;
-  if (order.status === 'CANCELLED') {
+  $('track-badge').textContent = stages.find(([status]) => status === order.status)?.[1] ?? '';
+  if (['CANCELLED', 'DELIVERED'].includes(order.status)) {
     $('tracking').hidden = true;
     return;
   }
   $('tracking').hidden = false;
-  $('track-badge').textContent = stages.find(([status]) => status === order.status)?.[1] ?? '';
   const index = stages.findIndex(([status]) => status === order.status);
   const list = $('progress');
   list.replaceChildren();
