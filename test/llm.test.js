@@ -21,13 +21,18 @@ test('LLM uses real MCP results, cannot place, previews edits, remembers turns a
     requests.push(JSON.parse(body));
     const message = replies.shift();
     res.setHeader('Content-Type', 'application/json');
-    if (!message) { res.statusCode = 503; res.end('{}'); return; }
+    if (typeof message === 'number' || !message) {
+      res.statusCode = message ?? 503;
+      res.end('{}');
+      return;
+    }
     res.end(JSON.stringify({ choices: [{ message }], usage: { prompt_tokens: 20, completion_tokens: 10, cost: 0.001 } }));
   }).listen(0, '127.0.0.1');
   await once(provider, 'listening');
   t.after(() => provider.close());
   const app = await start({ port: 0, dbPath: ':memory:', textDelay: 0, env: {
-    LLM_API_KEY: 'test-only', LLM_MODEL: 'mock-tools', LLM_BASE_URL: `http://127.0.0.1:${provider.address().port}`,
+    LLM_API_KEY: 'test-only', LLM_MODEL: 'mock-tools', LLM_FALLBACK_MODELS: 'backup, backup, spare',
+    LLM_BASE_URL: `http://127.0.0.1:${provider.address().port}`,
   } });
   t.after(() => app.stop());
   const tokenResponse = await fetch(`${app.url}/api/eval/token`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -48,21 +53,53 @@ test('LLM uses real MCP results, cannot place, previews edits, remembers turns a
   assert.equal(preview.metrics.model_calls, 4);
   assert.ok(requests.every(request => !request.tools.some(entry => entry.function.name === 'place_order')));
   assert.match(requests[3].messages.at(-1).content, /not permitted/);
-  assert.equal((await say('Yes')).outcome, 'placed');
+  const placed = await say('Yes');
+  assert.equal(placed.outcome, 'placed');
   replies.push(tool('track_order', {}), { role: 'assistant', content: 'Your order has been placed.' });
   const tracked = await say('Any update on dinner?');
   assert.equal(tracked.outcome, 'reply');
   assert.ok(requests.at(-1).messages.some(message => message.role === 'tool' && message.content.includes('PLACED')));
   assert.ok(requests.at(-1).messages.some(message => message.role === 'user' && message.content.includes('Mysore breakfast')));
+  const beforeCancel = requests.length;
+  replies.push(tool('cancel_order', { order_id: placed.order.order_id }), 503);
+  const cancelled = await say('Cancel my order');
+  assert.equal(cancelled.outcome, 'reply');
+  assert.match(cancelled.message, /order was cancelled/i);
+  assert.deepEqual(requests.slice(beforeCancel).map(request => request.model), ['mock-tools', 'mock-tools']);
   replies.push(tool('search_restaurants', { limit: 5 }), { role: 'assistant', content: 'Here are some eligible menu choices.' });
   const browse = await say('can you give me the menu');
   assert.equal(browse.outcome, 'reply');
   const browseInput = JSON.parse(requests.at(-2).messages.at(-1).content);
   assert.equal(browseInput.fresh_search, true);
   assert.equal(requests.at(-2).messages.filter(message => message.role === 'user').length, 1);
+
+  const beforeFallback = requests.length;
+  replies.push(429, 503, tool('track_order', {}), { role: 'assistant', content: 'Your order is progressing.' });
+  const recovered = await say('Where is my dinner now?');
+  assert.equal(recovered.outcome, 'reply');
+  assert.equal(recovered.metrics.model_calls, 4);
+  assert.deepEqual(requests.slice(beforeFallback).map(request => request.model), ['mock-tools', 'backup', 'spare', 'spare']);
+  assert.deepEqual(requests[beforeFallback].messages, requests[beforeFallback + 1].messages);
+  assert.deepEqual(requests[beforeFallback + 1].messages, requests[beforeFallback + 2].messages);
+
+  const beforeAuthError = requests.length;
+  replies.push(401);
+  assert.equal((await say('Any update on dinner?')).outcome, 'provider_error');
+  assert.equal(requests.length - beforeAuthError, 1);
+  assert.equal(requests.at(-1).model, 'mock-tools');
+
   const fallback = await say('give me sweets under 300');
   assert.ok(fallback.menu.length > 0);
   assert.ok(fallback.menu.every(dish => dish.price < 300));
   const outage = await say('Any update on dinner?');
   assert.equal(outage.outcome, 'provider_error');
+  assert.deepEqual(requests.slice(-3).map(request => request.model), ['mock-tools', 'backup', 'spare']);
+
+  const beforeEdit = requests.length;
+  replies.push(429, tool('get_menu', { restaurant_id: 'R001', dish_query: 'Mysore Masala Dosa' }),
+    tool('add_to_cart', { dish_id: 'D0001', quantity: 1 }), 503);
+  const edited = await say('Please add one Mysore Masala Dosa from Chaat Hub 1.');
+  assert.equal(edited.outcome, 'preview');
+  assert.equal(edited.cart.total, 343);
+  assert.deepEqual(requests.slice(beforeEdit).map(request => request.model), ['mock-tools', 'backup', 'backup', 'backup']);
 });

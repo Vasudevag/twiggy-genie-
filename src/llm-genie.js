@@ -25,26 +25,42 @@ export async function runLlmGenie({ text, user, client, state, env, cart, guards
   const knownDishes = new Set(cart.items.map(item => item.id));
   let currentCart = cart;
   let changed = false;
+  let cancelledOrder = false;
+  const fallbackModels = (env.LLM_FALLBACK_MODELS ?? '').split(',');
+  const models = [...new Set([env.LLM_MODEL, ...fallbackModels].map(model => model.trim()).filter(Boolean))];
+  let modelIndex = 0;
   const usage = { input_tokens: 0, output_tokens: 0, model_calls: 0, cost_usd: 0, cost_known: true };
   const save = result => {
     state.llmHistory = [...history, { role: 'user', content: text }, { role: 'assistant', content: result.message }].slice(-12);
     return result;
   };
-  try {
-    for (let step = 0; step < 8; step += 1) {
+  async function requestCompletion() {
+    while (true) {
+      const model = models[modelIndex];
       usage.model_calls += 1;
       setUsage({ ...usage, cost_known: false, cost_usd: null });
       const response = await fetch(`${(env.LLM_BASE_URL ?? 'https://openrouter.ai/api/v1').replace(/\/$/, '')}/chat/completions`, {
         method: 'POST', signal: AbortSignal.timeout(20000),
         headers: { Authorization: `Bearer ${env.LLM_API_KEY}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: env.LLM_MODEL, messages, tools, temperature: 0, max_tokens: 1000, parallel_tool_calls: false }),
+        body: JSON.stringify({ model, messages, tools, temperature: 0, max_tokens: 1000, parallel_tool_calls: false }),
       });
-      if (!response.ok) throw Object.assign(new Error('Provider request failed'), { status: response.status });
-      const result = await response.json();
+      if (response.ok) return response.json();
+      await response.body?.cancel();
+      const status = response.status;
+      if (![429, 503].includes(status) || modelIndex + 1 >= models.length || changed || cancelledOrder) {
+        throw Object.assign(new Error('Provider request failed'), { status });
+      }
+      modelIndex += 1;
+      console.warn('[genie.ai]', JSON.stringify({ event: 'model_fallback', status, from: model, to: models[modelIndex] }));
+    }
+  }
+  try {
+    for (let step = 0; step < 8; step += 1) {
+      const result = await requestCompletion();
       usage.input_tokens += result.usage?.prompt_tokens ?? 0;
       usage.output_tokens += result.usage?.completion_tokens ?? 0;
       const rates = [env.LLM_INPUT_USD_PER_MILLION, env.LLM_OUTPUT_USD_PER_MILLION];
-      const configured = rates.every(rate => rate?.trim() && Number.isFinite(Number(rate)) && Number(rate) >= 0);
+      const configured = modelIndex === 0 && rates.every(rate => rate?.trim() && Number.isFinite(Number(rate)) && Number(rate) >= 0);
       const cost = result.usage?.cost ?? (configured && result.usage
         ? ((result.usage.prompt_tokens ?? 0) * Number(rates[0]) + (result.usage.completion_tokens ?? 0) * Number(rates[1])) / 1000000
         : undefined);
@@ -91,6 +107,7 @@ export async function runLlmGenie({ text, user, client, state, env, cart, guards
             }
             for (const dish of output.dishes ?? []) menuOptions.set(dish.id, { ...dish, restaurant_name: output.restaurant.name });
             for (const id of menuOptions.keys()) knownDishes.add(id);
+            if (name === 'cancel_order') cancelledOrder = true;
             if (name === 'track_order' || name === 'cancel_order') emit('order', output);
             if (name === 'add_to_cart') {
               currentCart = output;
@@ -114,9 +131,11 @@ export async function runLlmGenie({ text, user, client, state, env, cart, guards
     return save(finish('I reached the search limit. Which dish or restaurant should I focus on?', 'clarification'));
   } catch (error) {
     const reason = ['Too many tool calls', 'Provider returned no message'].includes(error.message) ? error.message : error.name;
-    console.warn('[genie.ai]', JSON.stringify({ reason, status: error.status, model_calls: usage.model_calls }));
+    console.warn('[genie.ai]', JSON.stringify({ reason, status: error.status, model: models[modelIndex], model_calls: usage.model_calls }));
     // Successful mutations must still be shown if a subsequent provider call fails.
     if (changed && currentCart.items.length) return save(await checkout(currentCart, guards));
+    if (changed) return save(finish('Your cart is now empty.', 'reply'));
+    if (cancelledOrder) return save(finish('Your order was cancelled.', 'reply'));
     return save(finish('The AI service is unavailable right now. Please try again shortly or use the menu buttons.', 'provider_error'));
   }
 }

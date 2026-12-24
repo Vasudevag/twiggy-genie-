@@ -81,7 +81,7 @@ If a profile update would make the current cart invalid, `PUT /api/me` returns `
 
 ## Optional LLM and voice
 
-The built-in intent parser runs without API keys. For broader free-form and Hinglish phrasing, configure a tool-capable Chat Completions model in your local `.env` or host variables using `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL`. When configured, the model selects catalogue, cart and tracking tools through a bounded conversation loop in `src/llm-genie.js`. Each call runs through the authenticated MCP client. Recent conversation, profile, current cart and tool results provide context. The application always previews edited carts and handles explicit approval. The model cannot invoke `place_order`. Provider usage appears in eval metrics. Set the input and output prices per million tokens if your provider reports only token counts.
+The built-in intent parser runs without API keys. For broader free-form and Hinglish phrasing, configure a tool-capable Chat Completions model in your local `.env` or host variables using `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL`. Optionally set `LLM_FALLBACK_MODELS` to comma-separated model IDs available through the same provider endpoint. Genie tries the next model on HTTP 429 or 503 responses, but does not fail over after a cart mutation or cancellation, preventing repeated writes. Other errors such as authentication failures do not trigger failover. When configured, the model selects catalogue, cart and tracking tools through a bounded conversation loop in `src/llm-genie.js`. Each call runs through the authenticated MCP client. Recent conversation, profile, current cart and tool results provide context. The application always previews edited carts and handles explicit approval. The model cannot invoke `place_order`. Provider usage appears in eval metrics. Set the input and output prices per million tokens if your provider reports only token counts.
 
 Voice input and spoken replies use browser speech features where available. The browser displays the transcript for review before sending it. Basic English and Hinglish expressions are supported by the built-in parser.
 
@@ -91,6 +91,7 @@ Create `.env` in the project root and configure these values. Choose a model tha
 LLM_BASE_URL=https://openrouter.ai/api/v1
 LLM_API_KEY=your_private_provider_key
 LLM_MODEL=your_provider_model_id
+LLM_FALLBACK_MODELS=your_backup_model_id,another_backup_model_id
 ```
 
 Restart with `npm start`. Keep `.env` private. Test natural requests, quantity edits, menu browsing, unavailable dishes, order tracking and confirmation. `npm test` includes a simulated provider that exercises actual HTTP/MCP commerce, history, preview enforcement and provider outages. A simulated provider validates integration behavior. Live language quality must be evaluated separately with the chosen model and credentials. Run `npm run eval -- --output LLM_EVAL_RESULTS.json` after configuration to record the actual model's results and costs.
