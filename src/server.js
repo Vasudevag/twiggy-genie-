@@ -97,9 +97,13 @@ export function createApp({ env = process.env, dbPath = env.DB_PATH || defaultPa
   });
   app.get('/api/me', auth, (req, res) => res.json({ user: req.user }));
   app.put('/api/me', auth, (req, res) => {
-    const input = profileSchema.extend({ address: z.string().trim().min(3).max(250) }).parse(req.body);
+    const input = profileSchema.extend({
+      address: z.string().trim().min(3).max(250),
+      confirm_cart_clear: z.boolean().optional(),
+    }).parse(req.body);
     if (req.user.kind === 'eval') throw new AppError('FIXED_EVAL_PROFILE', 'Request a new token to test another profile.', 403);
-    const user = commerce.updateProfile(req.user.id, input);
+    const { confirm_cart_clear: confirmCartClear, ...profile } = input;
+    const user = commerce.updateProfile(req.user.id, profile, confirmCartClear);
     store.saveGenie(req.user.id, {});
     res.json({ user, cart: commerce.viewCart(req.user.id) });
   });

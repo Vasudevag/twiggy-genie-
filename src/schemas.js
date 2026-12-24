@@ -73,8 +73,11 @@ export const placeInput = z.object({
   confirmation_id: z.string().trim().min(1).max(100),
   confirm_high_total: z.boolean().optional().describe('True only after the user explicitly confirms the second high-total prompt. Use the new id from that prompt.'),
 });
-export const trackInput = z.object({ order_id: z.string().trim().min(1).max(100).optional() });
-export const cancelInput = trackInput.required();
+export const trackInput = z.object({
+  order_id: z.string().trim().min(1).max(100).optional(),
+  restaurant_name: z.string().trim().min(1).max(100).optional(),
+});
+export const cancelInput = trackInput.pick({ order_id: true }).required();
 export const empty = z.object({});
 
 export const dishOutput = z.object({

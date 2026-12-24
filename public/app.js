@@ -22,6 +22,7 @@ let user = null;
 let cart = { items: [], revision: 0 };
 let orderStream;
 let watchedOrder;
+let watchedStatus;
 let busy = false;
 let mode = 'profile';
 let coordinates;
@@ -49,7 +50,9 @@ async function request(path, method = 'GET', data) {
   const result = await response.json();
   if (!response.ok) {
     const firstIssue = result.error?.issues?.[0];
-    throw new Error(firstIssue ? `${firstIssue.path.join(' · ')} — ${firstIssue.message}` : result.error?.message ?? 'Request failed.');
+    const error = new Error(firstIssue ? `${firstIssue.path.join(' · ')} — ${firstIssue.message}` : result.error?.message ?? 'Request failed.');
+    error.code = result.error?.code;
+    throw error;
   }
   return result;
 }
@@ -237,8 +240,13 @@ function showPreview(target, { cart: snapshot, stage }) {
   target.body.append(box);
 }
 function renderTracking(order) {
+  watchedStatus = order.status;
+  if (order.status === 'CANCELLED') {
+    $('tracking').hidden = true;
+    return;
+  }
   $('tracking').hidden = false;
-  $('track-badge').textContent = order.status === 'CANCELLED' ? 'Cancelled' : stages.find(([status]) => status === order.status)?.[1];
+  $('track-badge').textContent = stages.find(([status]) => status === order.status)?.[1] ?? '';
   const index = stages.findIndex(([status]) => status === order.status);
   const list = $('progress');
   list.replaceChildren();
@@ -288,7 +296,16 @@ async function send(text, displayText = text) {
     const response = await fetch('/api/chat', { method: 'POST', headers: headers(true), body: JSON.stringify({ message: content }) });
     await stream(response, (kind, payload) => {
       if (kind === 'tool') showTrace(target, payload);
-      if (kind === 'cart') renderCart(payload);
+      if (kind === 'cart') {
+        if (payload.items.length && ['DELIVERED', 'CANCELLED'].includes(watchedStatus)) {
+          orderStream?.abort();
+          orderStream = undefined;
+          watchedOrder = undefined;
+          watchedStatus = undefined;
+          $('tracking').hidden = true;
+        }
+        renderCart(payload);
+      }
       if (kind === 'preview') {
         invalidatePreviews();
         showPreview(target, payload);
@@ -388,7 +405,14 @@ form.addEventListener('submit', async event => {
   try {
     if (mode === 'profile') {
       await ensureSession();
-      const result = await request('/api/me', 'PUT', next);
+      let result;
+      try {
+        result = await request('/api/me', 'PUT', next);
+      } catch (error) {
+        if (error.code !== 'CART_CLEAR_CONFIRMATION_REQUIRED') throw error;
+        if (!window.confirm(`${error.message}\n\nDo you want to save these preferences and empty the cart?`)) return;
+        result = await request('/api/me', 'PUT', { ...next, confirm_cart_clear: true });
+      }
       setIdentity(result.user);
       invalidatePreviews();
       renderCart(result.cart);
@@ -412,6 +436,7 @@ form.addEventListener('submit', async event => {
 function resetConversation() {
   orderStream?.abort();
   watchedOrder = undefined;
+  watchedStatus = undefined;
   $('messages').replaceChildren();
   $('welcome').hidden = false;
   $('tracking').hidden = true;

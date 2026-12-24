@@ -78,6 +78,32 @@ test('signup, login, profile and revocable account tokens', async () => {
   assert.equal((await http('/api/me', { token: account.token })).status, 200);
 });
 
+test('profile changes require confirmation before they clear an incompatible cart', async () => {
+  const email = `${randomUUID()}@example.com`;
+  const profile = { ...standard, budget: 1000, address: 'Indiranagar, Bengaluru' };
+  const signup = await http('/api/auth/signup', {
+    method: 'POST', body: { email, password: 'safe-local-test-password', name: 'Test account', profile },
+  });
+  const { token } = await signup.json();
+  const added = await http('/api/cart/items', { method: 'POST', token, body: { dish_id: 'D0001' } });
+  assert.equal(added.status, 200);
+
+  const changedProfile = { ...profile, budget: 100 };
+  const rejected = await http('/api/me', { method: 'PUT', token, body: changedProfile });
+  assert.equal(rejected.status, 409);
+  assert.equal((await rejected.json()).error.code, 'CART_CLEAR_CONFIRMATION_REQUIRED');
+  assert.equal((await (await http('/api/me', { token })).json()).user.profile.budget, 1000);
+  assert.equal((await (await http('/api/cart', { token })).json()).items.length, 1);
+
+  const confirmed = await http('/api/me', {
+    method: 'PUT', token, body: { ...changedProfile, confirm_cart_clear: true },
+  });
+  assert.equal(confirmed.status, 200);
+  const result = await confirmed.json();
+  assert.equal(result.user.profile.budget, 100);
+  assert.equal(result.cart.items.length, 0);
+});
+
 test('filter and ETA are evaluated on the same dish', async t => {
   const { call } = await ownClient(t);
   const { restaurants } = await call('search_restaurants', {
@@ -194,6 +220,55 @@ test('Genie requests clarification, edits quantities and spice, and never skips 
   assert.equal(placed.order.cart.items[0].id, swap.cart.items[0].id);
   assert.equal((await call('view_cart')).total, 0);
   assert.equal((await chat(token, 'my usual')).outcome, 'preview');
+});
+
+test('my usual can repeat a past order from a named restaurant', async t => {
+  const { token, call } = await ownClient(t, { budget: 1200 });
+  async function placeDish(dishId) {
+    await call('add_to_cart', { dish_id: dishId });
+    const preview = await call('preview_order');
+    return (await call('place_order', { confirmation_id: preview.confirmation_id })).order;
+  }
+  const first = await placeDish('D0001');
+  const otherRestaurant = (await call('search_restaurants', { limit: 30 })).restaurants
+    .find(restaurant => restaurant.id !== first.cart.restaurant.id);
+  assert.ok(otherRestaurant);
+  const secondDish = otherRestaurant.top_dishes[0];
+  const second = await placeDish(secondDish.id);
+  const cancelled = await placeDish('D0001');
+  assert.equal((await call('cancel_order', { order_id: cancelled.order_id })).status, 'CANCELLED');
+
+  assert.equal((await call('track_order', { restaurant_name: 'Chaat Hub' })).order_id, first.order_id);
+  assert.equal((await call('track_order', { restaurant_name: otherRestaurant.name })).order_id, second.order_id);
+  const stranger = await ownClient(t, { budget: 1200 });
+  assert.equal((await stranger.call('track_order', { restaurant_name: 'Chaat Hub 1' })).code, 'ORDER_NOT_FOUND');
+  const repeated = await chat(token, 'my usual from Chaat Hub 1');
+  assert.equal(repeated.outcome, 'preview');
+  assert.equal(repeated.cart.restaurant.name, 'Chaat Hub 1');
+  assert.equal(repeated.cart.items[0].id, first.cart.items[0].id);
+  assert.equal(repeated.cart.items[0].quantity, first.cart.items[0].quantity);
+
+  const missing = await chat(token, "my usual from Meghana's");
+  assert.equal(missing.outcome, 'clarification');
+  assert.match(missing.message, /couldn't find a previous order from Meghana's/i);
+});
+
+test('my usual asks which past item to repeat and accepts a named item', async t => {
+  const { token, call } = await ownClient(t, { budget: 1200 });
+  const added = await call('add_to_cart', {
+    items: [{ dish_id: 'D0001' }, { dish_id: 'D0003' }],
+    restaurant_id: 'R001',
+  });
+  assert.equal(added.items.length, 2);
+  const preview = await call('preview_order');
+  await call('place_order', { confirmation_id: preview.confirmation_id });
+
+  const clarification = await chat(token, 'my usual from Chaat Hub 1');
+  assert.equal(clarification.outcome, 'clarification');
+  assert.match(clarification.message, /Mysore Masala Dosa.*Rava Upma|Rava Upma.*Mysore Masala Dosa/);
+  const selected = await chat(token, 'my usual dosa from Chaat Hub 1');
+  assert.equal(selected.outcome, 'preview');
+  assert.deepEqual(selected.cart.items.map(item => item.id), ['D0001']);
 });
 
 test('suggestion acceptance previews first; declined or bypassed high-total approval cannot place', async t => {

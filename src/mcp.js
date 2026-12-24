@@ -35,8 +35,9 @@ export function toolsFor(commerce) {
       input: placeInput, output: placeOutput, invoke: commerce.place,
     },
     track_order: {
-      description: 'Read the status of an owned order. Omit order_id to see the latest order.',
-      input: trackInput, output: orderOutput, readOnly: true, invoke: (id, args) => commerce.track(id, args.order_id),
+      description: 'Read the status of an owned order. Use order_id for a specific order, restaurant_name for the latest non-cancelled order from that restaurant, or omit both for the latest order.',
+      input: trackInput, output: orderOutput, readOnly: true,
+      invoke: (id, args) => commerce.track(id, args.order_id, args.restaurant_name),
     },
     cancel_order: {
       description: 'Cancel an owned order before the kitchen starts preparing it.',

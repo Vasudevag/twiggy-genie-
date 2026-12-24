@@ -313,14 +313,26 @@ export async function runGenie({ text, user, client, state, emit, env }) {
   }
 
   if (/^my usual\b/.test(normalized)) {
-    const previousOrder = await call('track_order');
+    const previousOrder = await call('track_order', { restaurant_name: request.restaurant });
     if (safeError(previousOrder) || previousOrder.status === 'CANCELLED') {
-      return finish('What dish would you like to make your usual?', 'clarification');
+      return finish(
+        request.restaurant
+          ? `I couldn't find a previous order from ${request.restaurant}. Which dish would you like to order there?`
+          : 'What dish would you like to make your usual?',
+        'clarification',
+      );
     }
-    if (previousOrder.cart.items.length !== 1) {
-      return finish('Which dish from your last order would you like again?', 'clarification');
+    const matchingItems = request.query
+      ? previousOrder.cart.items.filter(item => normalizeText(item.name).includes(normalizeText(request.query)))
+      : previousOrder.cart.items;
+    if (matchingItems.length !== 1) {
+      const choices = previousOrder.cart.items.map(item => item.name).join(', ');
+      return finish(
+        `Which dish from your last order at ${previousOrder.cart.restaurant.name} would you like again? ${choices}`,
+        'clarification',
+      );
     }
-    const previousItem = previousOrder.cart.items[0];
+    const previousItem = matchingItems[0];
     request = { ...request, query: previousItem.name, restaurant: previousOrder.cart.restaurant.name, quantity: previousItem.quantity };
   }
 

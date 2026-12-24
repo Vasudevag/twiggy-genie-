@@ -51,10 +51,12 @@ Set `BASE_URL` to the public HTTPS origin for deployed testing. In Inspector’s
 | `view_cart` | None | Current total, items, ETA and revision |
 | `preview_order` | Optional cart constraints and `expected_revision` | Cart snapshot, expiry, high-total flag and confirmation ID |
 | `place_order` | `confirmation_id`; `confirm_high_total` on the second stage | Placed order or second confirmation prompt with fresh ID |
-| `track_order` | Optional `order_id` | Status and snapshot for the specified or latest owned order |
+| `track_order` | Optional `order_id` or `restaurant_name` | Status and snapshot for the specified order, latest matching restaurant order, or latest owned order |
 | `cancel_order` | `order_id` | Cancelled order during the eligible window |
 
 `max_price` applies per dish. `max_total` applies to the basket. Both tool inputs are inclusive. In chat, “under ₹300” sets a ₹299 cap. The account budget is authoritative, and tighter order constraints can be pinned to the cart. A higher estimate can prompt for fewer servings or an account budget change. A single cart is tied to one restaurant.
+
+`track_order` can select an owned order by `order_id`, by `restaurant_name` (the latest non-cancelled order from that restaurant), or default to the latest order. In chat, “my usual from Chaat Hub 1” repeats the matching past order when it contains one matching dish; if there are multiple dishes, Genie asks which one to repeat.
 
 Call `preview_order`, show the items, quantity, total and ETA, and wait for a clear yes. Then call `place_order` with the preview ID. Above ₹2,000, the first attempt returns `HIGH_TOTAL_CONFIRMATION_REQUIRED` and a different ID. Ask again, then submit that ID with `confirm_high_total: true` after a second yes. Preview IDs expire after three minutes. Cart edits, profile changes, a new preview and placement invalidate prior IDs.
 
@@ -74,6 +76,8 @@ For account tokens, `POST /api/auth/signup` accepts `{email,password,name,profil
 | `POST /api/chat` | Stream a turn with `{"message":"…"}`; events include tool trace, cart, checkout preview and reply |
 
 All commerce, account and chat routes that operate on a user require the bearer header. A user profile includes `city`, `address`, `diet`, `allergens`, `budget` and optional `location: {lat,lng}`.
+
+If a profile update would make the current cart invalid, `PUT /api/me` returns `CART_CLEAR_CONFIRMATION_REQUIRED` without changing the profile or cart. After the user confirms, retry with `confirm_cart_clear: true` to save the profile and clear the cart.
 
 ## Optional LLM and voice
 

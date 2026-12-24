@@ -205,10 +205,20 @@ export function createCommerce(store, { now = Date.now, confirmationTtl = 180000
     };
   }
 
-  function findOrder(userId, id) {
-    const row = id
-      ? stmt('SELECT * FROM orders WHERE id = ? AND user_id = ?').get(id, userId)
-      : stmt('SELECT * FROM orders WHERE user_id = ? ORDER BY placed_at DESC, rowid DESC LIMIT 1').get(userId);
+  function findOrder(userId, id, restaurantName) {
+    let row;
+    if (id) {
+      row = stmt('SELECT * FROM orders WHERE id = ? AND user_id = ?').get(id, userId);
+    } else if (restaurantName) {
+      const restaurantQuery = normalizeText(restaurantName);
+      if (restaurantQuery) {
+        row = stmt('SELECT * FROM orders WHERE user_id = ? AND cancelled_at IS NULL ORDER BY placed_at DESC, rowid DESC')
+          .all(userId)
+          .find(order => normalizeText(JSON.parse(order.snapshot).restaurant?.name).includes(restaurantQuery));
+      }
+    } else {
+      row = stmt('SELECT * FROM orders WHERE user_id = ? ORDER BY placed_at DESC, rowid DESC LIMIT 1').get(userId);
+    }
     if (!row) throw new AppError('ORDER_NOT_FOUND', 'No matching order was found.', 404);
     return row;
   }
@@ -250,23 +260,34 @@ export function createCommerce(store, { now = Date.now, confirmationTtl = 180000
     });
   }
 
-  function updateProfile(userId, profile) {
+  function updateProfile(userId, profile, confirmCartClear = false) {
     return transaction(() => {
       const updated = { ...profile, allergens: normalizeAllergens(profile.allergens) };
-      stmt('UPDATE users SET profile = ? WHERE id = ?').run(JSON.stringify(updated), userId);
       const { revision, guards: rawGuards } = readCart(userId);
       const guards = JSON.parse(rawGuards);
       const rows = readItems(userId);
+      let cartWillClear = false;
       try {
         assertCart(updated, guards, cartFor(updated, revision, guards, rows));
-        replaceCart(userId, guards, rows);
       } catch (error) {
         if (!(error instanceof AppError)) throw error;
-        replaceCart(userId, {}, []);
+        cartWillClear = true;
       }
+      if (cartWillClear && rows.length && !confirmCartClear) {
+        throw new AppError(
+          'CART_CLEAR_CONFIRMATION_REQUIRED',
+          'These preferences make your current cart invalid. Saving them will empty your cart.',
+          409,
+        );
+      }
+      stmt('UPDATE users SET profile = ? WHERE id = ?').run(JSON.stringify(updated), userId);
+      replaceCart(userId, cartWillClear ? {} : guards, cartWillClear ? [] : rows);
       return store.getUser(userId);
     });
   }
 
-  return { search, menu, changeCart, viewCart, preview, place, cancel, updateProfile, track: (userId, id) => statusFor(findOrder(userId, id)) };
+  return {
+    search, menu, changeCart, viewCart, preview, place, cancel, updateProfile,
+    track: (userId, id, restaurantName) => statusFor(findOrder(userId, id, restaurantName)),
+  };
 }
