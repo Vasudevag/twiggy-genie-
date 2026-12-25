@@ -145,6 +145,10 @@ export function createApp({ env = process.env, dbPath = env.DB_PATH || defaultPa
     };
   }
 
+  app.post('/api/chat/reset', auth, (req, res) => {
+    if (!commerce.viewCart(req.user.id).items.length) store.saveGenie(req.user.id, {});
+    res.sendStatus(204);
+  });
   app.post('/api/chat', auth, chatLimit, async (req, res) => {
     const { message } = chatInput.parse(req.body);
     const userId = req.user.id;

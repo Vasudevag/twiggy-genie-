@@ -100,6 +100,8 @@ export async function runGenie({ text, user, client, state, emit, env }) {
     delete state.pending;
     delete state.guards;
     delete state.waiting;
+    delete state.menu;
+    state.postOrder = true;
     const empty = await call('view_cart');
     if (!safeError(empty)) emit('cart', empty);
     emit('order', placed.order);
@@ -136,6 +138,10 @@ export async function runGenie({ text, user, client, state, emit, env }) {
     emit('cart', cleared);
     delete state.guards;
     delete state.waiting;
+    delete state.llmHistory;
+    delete state.menu;
+    delete state.previous;
+    delete state.postOrder;
     return finish('Your cart is empty. What would you like to try?', 'cleared', { cart: cleared });
   }
   if (/^(review|preview|show) (?:my |the )?cart$|^(checkout|check out)$/.test(normalized)) {
@@ -164,8 +170,16 @@ export async function runGenie({ text, user, client, state, emit, env }) {
   }
 
   if (env.LLM_API_KEY && env.LLM_MODEL) {
+    const newSearch = Boolean(direct.browseMenu || direct.browseCuisines || direct.query || direct.cuisine || direct.restaurant || direct.broad);
+    const freshSearch = !cart.items.length && (
+      direct.browseMenu || direct.browseCuisines || Boolean(state.postOrder && newSearch)
+    );
+    if (freshSearch) {
+      delete state.guards;
+      delete state.postOrder;
+    }
     const reply = await runLlmGenie({ text, user, client, state, env, cart,
-      guards: orderGuards(state.guards ?? {}, direct), freshSearch: (direct.browseMenu || direct.browseCuisines) && !cart.items.length, call, checkout, finish, emit,
+      guards: orderGuards(freshSearch ? {} : (state.guards ?? {}), direct), freshSearch, call, checkout, finish, emit,
       setUsage: value => { usage = value; },
     });
     // On AI failure only recover with a read-only catalogue lookup.

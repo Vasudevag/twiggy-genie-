@@ -9,6 +9,7 @@ const toolLabels = {
   preview_order: 'Prepare your order preview',
   place_order: 'Run checkout',
   track_order: 'Check order status',
+  list_orders: 'Check past orders',
   cancel_order: 'Cancel your order',
 };
 const stages = [
@@ -569,7 +570,10 @@ setIdentity(null);
 if (token) {
   request('/api/me').then(result => {
     setIdentity(result.user);
-    request('/api/cart').then(renderCart).catch(() => {});
+    request('/api/cart').then(loadedCart => {
+      renderCart(loadedCart);
+      if (!loadedCart.items.length) request('/api/chat/reset', 'POST').catch(() => {});
+    }).catch(() => {});
     request('/api/orders/latest').then(watchOrder).catch(() => {});
   }).catch(() => {
     token = null;

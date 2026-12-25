@@ -180,4 +180,31 @@ test('LLM falls back on timeout, retries a timed-out follow-up once, and does no
   const nextTurn = await say('Still there?');
   assert.equal(nextTurn.outcome, 'reply');
   assert.ok(requests[beforeNext].messages.every(message => !String(message.content ?? '').includes('AI service is unavailable')));
+
+  // Refresh/reset on an empty cart clears old chat memory so prior filters do not stick.
+  const reset = await fetch(`${app.url}/api/chat/reset`, { method: 'POST', headers });
+  assert.equal(reset.status, 204);
+  const afterReset = requests.length;
+  queue.push({ role: 'assistant', content: 'Fresh search.' });
+  await say('Now i need any sweets');
+  assert.equal(requests[afterReset].messages.filter(message => message.role === 'user').length, 1);
+
+  // After placing an order, a new dish request starts fresh without old under-300/ETA history.
+  queue.push(
+    tool('get_menu', { restaurant_id: 'R100' }),
+    tool('add_to_cart', { dish_id: 'D2493', quantity: 1, max_total: 299, max_eta_minutes: 30 }),
+    { role: 'assistant', content: 'Ready.' },
+  );
+  const preview = await say('Order spicy veg under 300 within 30 minutes from Masala Point 100');
+  assert.equal(preview.outcome, 'preview');
+  const placed = await say('Yes');
+  assert.equal(placed.outcome, 'placed');
+  const afterOrder = requests.length;
+  queue.push({ role: 'assistant', content: 'Searching fresh for paneer biryani.' });
+  await say('order any panner briyani');
+  const freshPayload = JSON.parse(requests[afterOrder].messages.at(-1).content);
+  assert.equal(freshPayload.fresh_search, true);
+  assert.equal(freshPayload.constraints.max_total, undefined);
+  assert.equal(freshPayload.constraints.max_eta_minutes, undefined);
+  assert.equal(requests[afterOrder].messages.filter(message => message.role === 'user').length, 1);
 });
