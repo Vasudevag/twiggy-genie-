@@ -91,7 +91,7 @@ Voice input and spoken replies use browser speech features where available. The 
 Create `.env` in the project root and configure these values. Choose a model that supports function tools from your provider's model list.
 
 ```dotenv
-LLM_BASE_URL=https://openrouter.ai/api/v1
+LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
 LLM_API_KEY=your_private_provider_key
 LLM_MODEL=your_provider_model_id
 LLM_FALLBACK_MODELS=your_backup_model_id,another_backup_model_id
