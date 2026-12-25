@@ -286,8 +286,21 @@ export function createCommerce(store, { now = Date.now, confirmationTtl = 180000
     });
   }
 
+  function listOrders(userId, args = {}) {
+    const query = normalizeText(args.restaurant_name);
+    const includeCancelled = Boolean(args.include_cancelled);
+    const limit = args.limit ?? 10;
+    const rows = stmt('SELECT * FROM orders WHERE user_id = ? ORDER BY placed_at DESC, rowid DESC').all(userId);
+    const orders = rows
+      .filter(row => includeCancelled || row.cancelled_at === null)
+      .filter(row => !query || normalizeText(JSON.parse(row.snapshot).restaurant?.name).includes(query))
+      .slice(0, limit)
+      .map(row => statusFor(row));
+    return { orders };
+  }
+
   return {
-    search, menu, changeCart, viewCart, preview, place, cancel, updateProfile,
+    search, menu, changeCart, viewCart, preview, place, cancel, updateProfile, listOrders,
     track: (userId, id, restaurantName) => statusFor(findOrder(userId, id, restaurantName)),
   };
 }

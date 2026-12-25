@@ -39,7 +39,7 @@ const nameAllergens = [
   [/\b(paneer|butter|rasmalai|custard|gulab jamun|makhani)\b/i, ['dairy']],
   [/\b(prawn|shrimp|crab)\b/i, ['shellfish']],
   [/\begg\b/i, ['egg']],
-  [/\b(rava|pav|bhature|paratha|hakka noodles|kathi roll|brownie)\b/i, ['gluten']],
+  [/\b(rava|pav|bhature|paratha|hakka noodles|kathi roll|brownie|bhel puri)\b/i, ['gluten']],
 ];
 export const dishes = load('dishes').map(dish => ({
   ...dish,

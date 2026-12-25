@@ -51,7 +51,7 @@ test('catalogue, stateless protocol, authentication and all typed tools', async 
   const rejectedOrigin = await http('/mcp', { method: 'POST', token, body: {}, headers: { Origin: 'https://example.invalid' } });
   assert.equal(rejectedOrigin.status, 403);
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 8);
+  assert.equal(tools.length, 9);
   assert.ok(tools.every(tool => tool.inputSchema.type === 'object' && tool.outputSchema.type === 'object'));
   assert.deepEqual(tools.find(tool => tool.name === 'place_order').inputSchema.required, ['confirmation_id']);
   const menu = await call('get_menu', { restaurant_id: 'R007' });
@@ -240,8 +240,18 @@ test('my usual can repeat a past order from a named restaurant', async t => {
 
   assert.equal((await call('track_order', { restaurant_name: 'Chaat Hub' })).order_id, first.order_id);
   assert.equal((await call('track_order', { restaurant_name: otherRestaurant.name })).order_id, second.order_id);
+  const history = await call('list_orders', {});
+  assert.deepEqual(history.orders.map(order => order.order_id), [second.order_id, first.order_id]);
+  const withCancelled = await call('list_orders', { include_cancelled: true, limit: 3 });
+  assert.equal(withCancelled.orders.length, 3);
+  assert.equal(withCancelled.orders[0].status, 'CANCELLED');
+  const filteredHistory = await call('list_orders', { restaurant_name: 'Chaat Hub' });
+  assert.deepEqual(filteredHistory.orders.map(order => order.order_id), [first.order_id]);
+  const restHistory = await (await http('/api/orders?include_cancelled=true&limit=2', { token })).json();
+  assert.equal(restHistory.orders.length, 2);
   const stranger = await ownClient(t, { budget: 1200 });
   assert.equal((await stranger.call('track_order', { restaurant_name: 'Chaat Hub 1' })).code, 'ORDER_NOT_FOUND');
+  assert.deepEqual((await stranger.call('list_orders', {})).orders, []);
   const repeated = await chat(token, 'my usual from Chaat Hub 1');
   assert.equal(repeated.outcome, 'preview');
   assert.equal(repeated.cart.restaurant.name, 'Chaat Hub 1');
@@ -251,6 +261,11 @@ test('my usual can repeat a past order from a named restaurant', async t => {
   const missing = await chat(token, "my usual from Meghana's");
   assert.equal(missing.outcome, 'clarification');
   assert.match(missing.message, /couldn't find a previous order from Meghana's/i);
+
+  // Conservative name-based gluten check blocks Bhel Puri for gluten-free searches.
+  const gfUser = await ownClient(t, { diet: 'veg', allergens: ['gluten'], budget: 1000 });
+  const allMenus = await gfUser.call('search_restaurants', { dish_query: 'bhel puri', limit: 30 });
+  assert.equal(allMenus.count, 0);
 });
 
 test('my usual asks which past item to repeat and accepts a named item', async t => {

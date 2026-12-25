@@ -77,6 +77,11 @@ export const trackInput = z.object({
   order_id: z.string().trim().min(1).max(100).optional(),
   restaurant_name: z.string().trim().min(1).max(100).optional(),
 });
+export const listOrdersInput = z.object({
+  restaurant_name: z.string().trim().max(100).optional(),
+  include_cancelled: z.boolean().default(false),
+  limit: z.number().int().min(1).max(20).default(10),
+});
 export const cancelInput = trackInput.pick({ order_id: true }).required();
 export const empty = z.object({});
 
@@ -110,6 +115,7 @@ export const orderOutput = z.object({
   order_id: z.string(), status: z.enum(['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED']),
   placed_at: z.string(), updated_at: z.string(), can_cancel: z.boolean(), cart: cartOutput,
 });
+export const listOrdersOutput = z.object({ orders: z.array(orderOutput) });
 export const placeOutput = z.object({
   status: z.enum(['PLACED', 'HIGH_TOTAL_CONFIRMATION_REQUIRED']),
   order: orderOutput.optional(), confirmation_id: z.string().optional(),

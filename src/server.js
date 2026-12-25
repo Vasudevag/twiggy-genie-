@@ -118,6 +118,11 @@ export function createApp({ env = process.env, dbPath = env.DB_PATH || defaultPa
   app.post('/api/cart/items', auth, rest('add_to_cart'));
   app.post('/api/orders/preview', auth, rest('preview_order'));
   app.post('/api/orders', auth, rest('place_order'));
+  app.get('/api/orders', auth, rest('list_orders', 200, req => ({
+    ...req.query,
+    ...(typeof req.query.include_cancelled === 'string' ? { include_cancelled: req.query.include_cancelled === 'true' } : {}),
+    ...(typeof req.query.limit === 'string' && req.query.limit.trim() ? { limit: Number(req.query.limit) } : {}),
+  })));
   app.get('/api/orders/latest', auth, rest('track_order', 200, () => ({})));
   app.get('/api/orders/:id', auth, rest('track_order', 200, req => ({ order_id: req.params.id })));
   app.post('/api/orders/:id/cancel', auth, rest('cancel_order', 200, req => ({ order_id: req.params.id })));

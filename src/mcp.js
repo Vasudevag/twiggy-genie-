@@ -5,7 +5,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { AppError } from './store.js';
 import {
   searchInput, searchOutput, menuInput, menuOutput, changeInput, cartOutput, previewInput,
-  previewOutput, placeInput, placeOutput, trackInput, cancelInput, orderOutput, empty,
+  previewOutput, placeInput, placeOutput, trackInput, listOrdersInput, listOrdersOutput, cancelInput, orderOutput, empty,
 } from './schemas.js';
 
 export function toolsFor(commerce) {
@@ -38,6 +38,11 @@ export function toolsFor(commerce) {
       description: 'Read the status of an owned order. Use order_id for a specific order, restaurant_name for the latest non-cancelled order from that restaurant, or omit both for the latest order.',
       input: trackInput, output: orderOutput, readOnly: true,
       invoke: (id, args) => commerce.track(id, args.order_id, args.restaurant_name),
+    },
+    list_orders: {
+      description: 'List the signed-in user’s recent orders (newest first) for order history and preference memory such as "my usual". Filter optionally by restaurant_name.',
+      input: listOrdersInput, output: listOrdersOutput, readOnly: true,
+      invoke: commerce.listOrders,
     },
     cancel_order: {
       description: 'Cancel an owned order before the kitchen starts preparing it.',
